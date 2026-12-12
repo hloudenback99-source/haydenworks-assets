@@ -180,9 +180,11 @@ export const COMPONENTS = [
 ];
 
 // ---------------------------------------------------------------------------
-// Lead Gen path: Build Your HQ orb. Group/item data carried verbatim from
-// the verified standalone Build Your HQ page (itself built as the exact
-// copy of this funnel step). 13 dots: 5 county, 5 sources, 3 upgrades.
+// Lead Gen path: Build Your HQ orb. Synced to the funnel's exact state
+// (Hayden, 2026-12-12): labels, codes, and dot order match the funnel's
+// Lead Gen step as screenshotted by Hayden and mirrored in the verified
+// standalone Build Your HQ page; ALL 13 dots start OFF (0 of 13,
+// OpportunityHQ Strength 0%). 13 dots: 5 county, 5 sources, 3 upgrades.
 // ---------------------------------------------------------------------------
 export const HQ_GROUPS = [
   {
@@ -190,11 +192,11 @@ export const HQ_GROUPS = [
     label: "County coverage",
     sub: "Your territory. Each county your HQ watches is another market feeding you prospects.",
     items: [
-      { id: "county-home", short: "C1", name: "Home County", desc: "Your core market, the county your business is built around.", on: true },
-      { id: "county-2", short: "C2", name: "+ County 2", desc: "Extend coverage into the next county over and widen the net.", on: false },
-      { id: "county-3", short: "C3", name: "+ County 3", desc: "A third county of prospects, watched the same way as home turf.", on: false },
-      { id: "county-4", short: "C4", name: "+ County 4", desc: "Regional reach: four counties reporting into one HQ.", on: false },
-      { id: "county-5", short: "C5", name: "+ County 5", desc: "Full five-county coverage across your whole service area.", on: false },
+      { id: "county-home", short: "+C1", name: "County 1", desc: "Your home county: the core market your HQ watches first.", on: false },
+      { id: "county-2", short: "+C2", name: "County 2", desc: "Extend coverage into the next county over and widen the net.", on: false },
+      { id: "county-3", short: "+C3", name: "County 3", desc: "A third county of prospects, watched the same way as home turf.", on: false },
+      { id: "county-4", short: "+C4", name: "County 4", desc: "Regional reach: four counties reporting into one HQ.", on: false },
+      { id: "county-5", short: "+C5", name: "County 5", desc: "Full five-county coverage across your whole service area.", on: false },
     ],
   },
   {
@@ -202,11 +204,11 @@ export const HQ_GROUPS = [
     label: "Lead gen sources",
     sub: "Where prospects come from. Turn on the source types that fit how your market moves.",
     items: [
-      { id: "src-signals", short: "MS", name: "Market signals", desc: "Shifts, listings, launches, and moves in your market that signal a prospect is ready to talk.", on: true },
-      { id: "src-directory", short: "BD", name: "Business & directory data", desc: "Companies and contacts gathered from listings and directories across your counties.", on: false },
-      { id: "src-records", short: "PR", name: "Public records & filings", desc: "New filings, registrations, and public records that point to businesses in motion.", on: false },
-      { id: "src-referral", short: "RP", name: "Referral & partner flow", desc: "Introductions from partners and past clients, routed into the same pipeline.", on: false },
-      { id: "src-intent", short: "WI", name: "Web & social intent", desc: "People actively searching, posting, and asking in your market, caught while intent is warm.", on: false },
+      { id: "src-direct", short: "DR", name: "Direct requests", desc: "People who reach out to you directly. These are worked first, ahead of everything else.", on: false },
+      { id: "src-signals", short: "MS", name: "Market signals", desc: "Shifts, listings, launches, and moves in your market that signal a prospect is ready to talk.", on: false },
+      { id: "src-referral", short: "RP", name: "Referral partners", desc: "Introductions from partners and past clients, routed into the same feed.", on: false },
+      { id: "src-community", short: "CS", name: "Community & social", desc: "Conversations in your community and social channels, caught while interest is warm.", on: false },
+      { id: "src-intent", short: "WI", name: "Web inquiries", desc: "Inquiries from your website and web presence, delivered ready to work.", on: false },
     ],
   },
   {
@@ -214,8 +216,8 @@ export const HQ_GROUPS = [
     label: "AI Engine upgrades",
     sub: "Automation layered on top of your HQ, so new prospects get worked even when your team is busy.",
     items: [
-      { id: "eng-first", short: "FT", name: "First-touch outreach", desc: "Every new prospect gets a fast, on-brand first contact instead of sitting in a list.", on: true },
-      { id: "eng-follow", short: "FQ", name: "Follow-up & prequalification", desc: "Persistent follow-up that asks the right questions and hands your team qualified conversations.", on: false },
+      { id: "eng-first", short: "FT", name: "First-touch outreach", desc: "Every new prospect gets a fast, on-brand first contact instead of sitting in a list.", on: false },
+      { id: "eng-follow", short: "FQ", name: "Follow up & prequalification", desc: "Persistent follow-up that asks the right questions and hands you qualified conversations.", on: false },
       { id: "eng-nurture", short: "NL", name: "Nurturing & loyalty", desc: "Long-game check-ins that keep past prospects and clients warm until they are ready again.", on: false },
     ],
   },
@@ -232,6 +234,8 @@ export const HQ_PITCH_SUB =
 // The five leg names are NOT pinned in the port documents; the functional
 // names below follow the engine functions Hayden named on 2026-12-11 and
 // are flagged in DEPLOY-NOTES.md as a gap to confirm.
+// Starter state synced to the funnel (Hayden, 2026-12-12): ALL 11 dots
+// start OFF (0 of 11, Engine Power 0%).
 // ---------------------------------------------------------------------------
 export const ENGINE_GROUPS = [
   {
@@ -239,7 +243,7 @@ export const ENGINE_GROUPS = [
     label: "Engine legs",
     sub: "Each leg owns a job inside your engine and works it continuously.",
     items: [
-      { id: "leg-discovery", short: "DI", name: "Discovery", desc: "Watches your market and finds the opportunities worth working.", on: true },
+      { id: "leg-discovery", short: "DI", name: "Discovery", desc: "Watches your market and finds the opportunities worth working.", on: false },
       { id: "leg-first-touch", short: "FT", name: "First-touch outreach", desc: "Makes fast, on-brand first contact with every new opportunity.", on: false },
       { id: "leg-follow-up", short: "FQ", name: "Follow-up & prequalification", desc: "Keeps following up and asks the qualifying questions before your team steps in.", on: false },
       { id: "leg-nurturing", short: "NL", name: "Nurturing & loyalty", desc: "Long-game check-ins that keep prospects and clients warm until they are ready.", on: false },
@@ -251,7 +255,7 @@ export const ENGINE_GROUPS = [
     label: "Connected channels & tools",
     sub: "The accounts and tools your engine can work through, connected at build time.",
     items: [
-      { id: "ch-email", short: "EM", name: "Email", desc: "Your business email, connected so the engine can send and read in context.", on: true },
+      { id: "ch-email", short: "EM", name: "Email", desc: "Your business email, connected so the engine can send and read in context.", on: false },
       { id: "ch-phone-sms", short: "PS", name: "Phone & SMS", desc: "Calls and texts through your business line.", on: false },
       { id: "ch-crm", short: "CR", name: "CRM", desc: "Your CRM, kept current by the engine as work happens.", on: false },
       { id: "ch-calendar", short: "CA", name: "Calendar", desc: "Your calendar, so the engine can book and prepare meetings.", on: false },
