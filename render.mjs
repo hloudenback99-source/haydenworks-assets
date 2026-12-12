@@ -126,7 +126,7 @@ function hqTier(n) {
   if (n <= 4) return "<strong>Taking shape.</strong> Your HQ has its core territory and first flow of prospects.";
   if (n <= 8) return "<strong>Building momentum.</strong> Wider coverage and more sources feeding one pipeline.";
   if (n <= 11) return "<strong>Strong coverage.</strong> Most of your market is watched and your prospects get worked automatically.";
-  return "<strong>Full-strength HQ.</strong> Every county, source, and upgrade running from one coordinated center.";
+  return "<strong>Full-strength HQ.</strong> Every territory, source, and upgrade running from one coordinated center.";
 }
 
 function engineTier(n) {

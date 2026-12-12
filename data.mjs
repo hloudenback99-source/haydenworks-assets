@@ -184,19 +184,19 @@ export const COMPONENTS = [
 // (Hayden, 2026-12-12): labels, codes, and dot order match the funnel's
 // Lead Gen step as screenshotted by Hayden and mirrored in the verified
 // standalone Build Your HQ page; ALL 13 dots start OFF (0 of 13,
-// OpportunityHQ Strength 0%). 13 dots: 5 county, 5 sources, 3 upgrades.
+// OpportunityHQ Strength 0%). 13 dots: 5 territory, 5 sources, 3 upgrades.
 // ---------------------------------------------------------------------------
 export const HQ_GROUPS = [
   {
     id: "county",
-    label: "County coverage",
-    sub: "Your territory. Each county your HQ watches is another market feeding you prospects.",
+    label: "Territory coverage",
+    sub: "Your territory. Each territory your HQ watches is another market feeding you prospects.",
     items: [
-      { id: "county-home", short: "+C1", name: "County 1", desc: "Your home county: the core market your HQ watches first.", on: false },
-      { id: "county-2", short: "+C2", name: "County 2", desc: "Extend coverage into the next county over and widen the net.", on: false },
-      { id: "county-3", short: "+C3", name: "County 3", desc: "A third county of prospects, watched the same way as home turf.", on: false },
-      { id: "county-4", short: "+C4", name: "County 4", desc: "Regional reach: four counties reporting into one HQ.", on: false },
-      { id: "county-5", short: "+C5", name: "County 5", desc: "Full five-county coverage across your whole service area.", on: false },
+      { id: "county-home", short: "+T1", name: "Territory 1", desc: "Your home territory: the core market your HQ watches first.", on: false },
+      { id: "county-2", short: "+T2", name: "Territory 2", desc: "Extend coverage into the next territory over and widen the net.", on: false },
+      { id: "county-3", short: "+T3", name: "Territory 3", desc: "A third territory of prospects, watched the same way as home turf.", on: false },
+      { id: "county-4", short: "+T4", name: "Territory 4", desc: "Regional reach: four territories reporting into one HQ.", on: false },
+      { id: "county-5", short: "+T5", name: "Territory 5", desc: "Full five-territory coverage across your whole service area.", on: false },
     ],
   },
   {
