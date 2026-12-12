@@ -387,6 +387,7 @@ const STEPS = {
         <section class="step">
           <h2 class="s-title">PreBuilt assets</h2>
           <p class="s-sub">No pre-built assets are cleared for display right now. A custom build is always an option.</p>
+          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
           <div class="btn-row">
             <button type="button" class="btn-ghost" data-act="back">Back</button>
             <button type="button" class="btn-primary" data-act="to-custom">Build your own package</button>
@@ -413,6 +414,7 @@ const STEPS = {
       <section class="step">
         <h2 class="s-title">PreBuilt assets</h2>
         <p class="s-sub">Cleared for display and ready for turn-key operation.</p>
+        <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
         <div class="asset-grid">${cards}</div>
       </section>`,
     };
