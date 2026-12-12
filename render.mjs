@@ -19,6 +19,7 @@ import {
   HQ_GROUPS,
   HQ_PITCH_LEDE,
   HQ_PITCH_SUB,
+  HQ_JOURNEY,
   ENGINE_GROUPS,
   ENGINE_PITCH,
   TRUCKER_QUIZ_URL,
@@ -116,18 +117,20 @@ function orbField({ items, selected, centerTitle, centerSub, centerKicker }) {
   </div>`;
 }
 
-function strengthBlock(label, selected, total, tierText) {
+function strengthBlock(label, selected, total, tierText, opts = {}) {
   const pct = total ? Math.round((selected / total) * 100) : 0;
+  const meta = opts.meta || `${selected} of ${total}`;
   return `
   <div class="strength">
     <div class="strength-top">
       <span class="strength-label">${esc(label)}</span>
-      <span class="strength-pct"><strong>${pct}%</strong> <span class="muted">${selected} of ${total}</span></span>
+      <span class="strength-pct"><strong>${pct}%</strong> <span class="muted">${esc(meta)}</span></span>
     </div>
     <input type="range" min="0" max="${total}" step="1" value="${selected}" disabled
       aria-label="${esc(label)}, set by the dots you turn on"
       style="background:linear-gradient(90deg, var(--accent) ${pct}%, var(--track) ${pct}%)" />
-    <p class="tier">${tierText}</p>
+    ${opts.ends ? `<div class="strength-ends"><span>Off</span><span>Full strength</span></div>` : ""}
+    ${tierText ? `<p class="tier">${tierText}</p>` : ""}
     <p class="tier muted">The slider moves as you toggle dots. It shows the shape you picked, not a promise of volume or results.</p>
   </div>`;
 }
@@ -138,6 +141,26 @@ function hqTier(n) {
   if (n <= 8) return "<strong>Building momentum.</strong> Wider coverage and more sources feeding one pipeline.";
   if (n <= 11) return "<strong>Strong coverage.</strong> Most of your market is watched and your prospects get worked automatically.";
   return "<strong>Full-strength HQ.</strong> Every territory, source, and upgrade running from one coordinated center.";
+}
+
+// Short tier name for the Lead Gen strength top line, in the funnel's
+// reference form ("0 of 13 dots · Not started").
+function hqTierShort(n) {
+  if (n === 0) return "Not started";
+  if (n <= 4) return "Taking shape";
+  if (n <= 8) return "Building momentum";
+  if (n <= 11) return "Strong coverage";
+  return "Full strength";
+}
+
+// Counts line under the HQ orb, in the funnel's reference format:
+// "TERRITORIES: 5 DOTS · LEAD SOURCES: 5 DOTS · AI ENGINE UPGRADES: 3 DOTS"
+// (the .counts-line class uppercases). Group labels come from each
+// group's countsLabel.
+function hqCountsLine() {
+  return HQ_GROUPS.map(
+    (g) => `${g.countsLabel}: ${g.items.length} dot${g.items.length === 1 ? "" : "s"}`
+  ).join(" &middot; ");
 }
 
 function engineTier(n) {
@@ -199,6 +222,15 @@ function detailCard(groupLabel, item, on) {
     <h3>${esc(item.name)}</h3>
     <p>${esc(item.desc)} <strong>${on ? "On in your build." : "Off. Tap to add it."}</strong></p>
   </div>`;
+}
+
+// Lead Gen detail area: before any dot is tapped it is the funnel's
+// single instruction line; once a dot is tapped the tapped dot's
+// detail card takes its place (same slot, above the strength block).
+function leadgenDetail(found, selected) {
+  if (!found)
+    return `<p class="tap-line">Tap a dot to toggle it on or off and read what it adds.</p>`;
+  return detailCard(found.group.label, found.item, selected.includes(found.item.id));
 }
 
 // The industry step's footer. When the scoped industry answer is
@@ -629,22 +661,31 @@ const STEPS = {
     const field = orbField({
       items,
       selected,
-      centerTitle: "OpportunityHQ",
-      centerSub: "Coordination & lead flow",
+      centerKicker: "Your HQ",
+      centerTitle: selected.length + " / " + items.length,
+      centerSub: "OpportunityHQ",
     });
     const found = state.hq.detailId ? findInGroups(HQ_GROUPS, state.hq.detailId) : null;
+    const journey = HQ_JOURNEY.map(
+      (j, i) => `<p class="journey-item"><span class="journey-num">${i + 1}</span><span>${esc(j)}</span></p>`
+    ).join("");
     return {
       boxed: false,
       html: `
       <section class="step float-step wide">
-        <p class="brandline">HaydenWorks &middot; OpportunityHQ</p>
+        <p class="brandline">Lead Gen &middot; OpportunityHQ</p>
         <h2 class="q-title">Build Your HQ</h2>
         <p class="q-sub">${esc(HQ_PITCH_LEDE)}</p>
+        <div class="journey-row">${journey}</div>
         <p class="q-sub muted">${esc(HQ_PITCH_SUB)}</p>
         ${field}
-        ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, hqTier(selected.length))}
-        ${detailCard(found ? found.group.label : null, found ? found.item : null, found ? selected.includes(found.item.id) : false)}
-        <button type="button" class="btn-primary" data-act="to-review">Review my HQ</button>
+        <p class="counts-line">${hqCountsLine()}</p>
+        ${leadgenDetail(found, selected)}
+        ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, "", {
+          meta: `${selected.length} of ${items.length} dots · ${hqTierShort(selected.length)}`,
+          ends: true,
+        })}
+        <button type="button" class="btn-primary" data-act="to-review">Review my HQ &rarr;</button>
         <br>
         <a class="btn-demo" href="https://hq.haydenworks.us" target="_blank" rel="noopener">Try the Demo &rarr;</a>
       </section>`,

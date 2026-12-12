@@ -602,7 +602,9 @@ function paintStatusDot() {
   const label = $("#status-label");
   if (label)
     label.textContent =
-      appStatus && appStatus.state ? appStatus.state : "App Status";
+      appStatus && appStatus.state
+        ? appStatus.state.charAt(0).toUpperCase() + appStatus.state.slice(1)
+        : "App Status";
 }
 
 // ------------------------------------------------------------ boot

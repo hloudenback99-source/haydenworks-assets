@@ -205,6 +205,7 @@ export const HQ_GROUPS = [
   {
     id: "county",
     label: "Territory coverage",
+    countsLabel: "Territories",
     sub: "Your territory. Each territory your HQ watches is another market feeding you prospects.",
     items: [
       { id: "county-home", short: "+T1", name: "Territory 1", desc: "Your home territory: the core market your HQ watches first.", on: false },
@@ -217,6 +218,7 @@ export const HQ_GROUPS = [
   {
     id: "source",
     label: "Lead gen sources",
+    countsLabel: "Lead sources",
     sub: "Where prospects come from. Turn on the source types that fit how your market moves.",
     items: [
       { id: "src-direct", short: "DR", name: "Direct requests", desc: "Open public requests for what you offer, caught by the scanner as source signals and worked first.", on: false },
@@ -229,6 +231,7 @@ export const HQ_GROUPS = [
   {
     id: "engine",
     label: "AI Engine upgrades",
+    countsLabel: "AI Engine upgrades",
     sub: "Automation layered on top of your HQ, so new prospects get worked even when your team is busy.",
     items: [
       { id: "eng-first", short: "FT", name: "First-touch outreach", desc: "Every new prospect gets a fast, on-brand first contact instead of sitting in a list.", on: false },
@@ -238,10 +241,19 @@ export const HQ_GROUPS = [
   },
 ];
 
+// Pitch, journey points, and instruction copy for the Lead Gen step,
+// verbatim from Hayden's reference screenshot of the funnel step
+// (visual parity pass, 2026-12-12). Territory language and the
+// corrected Direct Requests framing per Hayden's later rulings.
 export const HQ_PITCH_LEDE =
-  "OpportunityHQ is HaydenWorks' lead-flow system: it watches your markets, pulls in prospects from the sources that fit your business, and keeps new opportunities moving toward your team, all coordinated from one headquarters view.";
+  "OpportunityHQ is lead flow for founders, operators, investors, and growing businesses: qualified prospects in the markets you serve, worked and delivered to you.";
+export const HQ_JOURNEY = [
+  "You choose the markets you serve and the lead sources to turn on",
+  "Direct requests are worked first, market signals second",
+  "Qualified leads land in your feed, ready to work",
+];
 export const HQ_PITCH_SUB =
-  "Built for founders, operators, investors, and established and growing businesses. Tap the dots on the orb to shape the coverage, sources, and automation your HQ runs on. Your OpportunityHQ Strength updates as you build.";
+  "Toggle the dots to build your HQ: add coverage territories, turn on the lead sources you want working for your business, and add AI Engine upgrades. Seat pricing is set on your call.";
 
 // ---------------------------------------------------------------------------
 // AI Engines path orb. Channels pinned by BEHAVIOR-INVENTORY.md section G.2
