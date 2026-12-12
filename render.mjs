@@ -24,12 +24,7 @@ import {
   ENGINE_PITCH,
   TRUCKER_QUIZ_URL,
 } from "./data.mjs";
-import {
-  componentById,
-  pricedPortion,
-  downPaymentFloor,
-  customPackage,
-} from "./payload.mjs";
+import { componentById, customPackage } from "./payload.mjs";
 import { dotPositions } from "./orb.mjs";
 
 export function esc(s) {
@@ -67,8 +62,21 @@ function testimonialsLink() {
 
 function contactFields(state, { notes = false } = {}) {
   const errs = state.fieldErrors || [];
+  // Direct-entry visitors (the ?view=prebuilt deep link) skipped the
+  // name step; the funnel collects the name on the submit step itself
+  // in exactly that case, and only then.
+  const needsName = !state.name || state.name.trim().length < 2;
   return `
   <div class="fields">
+    ${
+      needsName
+        ? `<label class="field">
+      <span>Your name</span>
+      <input type="text" id="f-name" autocomplete="name" value="${esc(state.name)}" placeholder="Your name" />
+      ${errs.includes("name") ? '<em class="ferr">Tell us your name to continue.</em>' : ""}
+    </label>`
+        : ""
+    }
     <label class="field">
       <span>Email</span>
       <input type="email" id="f-email" autocomplete="email" value="${esc(state.contact.email)}" placeholder="you@yourbusiness.com" />
@@ -224,10 +232,28 @@ function detailCard(groupLabel, item, on) {
   </div>`;
 }
 
-// Lead Gen detail area: before any dot is tapped it is the funnel's
-// single instruction line; once a dot is tapped the tapped dot's
-// detail card takes its place (same slot, above the strength block).
-function leadgenDetail(found, selected) {
+// The shots an asset's carousel shows: the inventory row's own
+// Screenshots when present; the PMFI captioned-frame fallback when
+// the PMFI row's field is empty; nothing otherwise.
+function assetShots(a) {
+  const rowShots = (a && a.screenshots) || [];
+  if (rowShots.length > 0) return rowShots;
+  return a && isPmfiAsset(a) ? PMFI_FALLBACK_SCREENSHOTS : rowShots;
+}
+
+function shotFigure(s, i, attr) {
+  return `
+      <figure class="shot ${i === 0 ? "active" : ""}" ${attr}="${i}">
+        ${s.url ? `<img src="${esc(s.url)}" alt="${esc(s.caption || "")}" loading="lazy" />` : `<div class="shot-frame">${esc(s.caption || "")}</div>`}
+        <figcaption>${esc(s.caption || "")}</figcaption>
+      </figure>`;
+}
+
+// Shared orb detail area (Lead Gen and AI Engines): before any dot is
+// tapped it is the funnel's single instruction line; once a dot is
+// tapped the tapped dot's detail card takes its place (same slot,
+// above the strength block).
+function tapLineDetail(found, selected) {
   if (!found)
     return `<p class="tap-line">Tap a dot to toggle it on or off and read what it adds.</p>`;
   return detailCard(found.group.label, found.item, selected.includes(found.item.id));
@@ -338,25 +364,29 @@ const STEPS = {
   info() {
     const who = WHO_WE_HELP.map((w) => `<li>${esc(w)}</li>`).join("");
     const how = HOW_WE_DO_IT.map((w) => `<li>${esc(w)}</li>`).join("");
+    // The breakdown screen floats unboxed like the other opening
+    // screens (Hayden, 2026-12-08), and the testimonial sits at the
+    // top of the breakdown directly under the intro statement,
+    // ahead of Who we help / How we do it (Hayden, 2026-12-11).
     return {
-      boxed: true,
+      boxed: false,
       swipe: true,
       html: `
-      <section class="step">
-        <div class="video-frame reveal" style="--d:.1s">
+      <section class="step float-step">
+        <p class="hw-statement reveal" style="--d:.1s">${esc(HW_DESCRIPTION)}</p>
+        <p class="hw-closer reveal" style="--d:.25s">${esc(HW_CLOSER)}</p>
+        <div class="video-frame reveal" style="--d:.4s">
           <iframe src="https://www.youtube.com/embed/${TESTIMONIAL_VIDEO_ID}"
             title="Client testimonial" loading="lazy"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowfullscreen></iframe>
         </div>
-        <p class="watch-link reveal" style="--d:.2s"><a href="https://www.youtube.com/watch?v=${TESTIMONIAL_VIDEO_ID}" target="_blank" rel="noopener">Watch on YouTube</a></p>
-        <p class="hw-statement reveal" style="--d:.3s">${esc(HW_DESCRIPTION)}</p>
-        <p class="hw-closer reveal" style="--d:.45s">${esc(HW_CLOSER)}</p>
-        <h3 class="bd-h reveal" style="--d:.6s">Who we help</h3>
-        <ul class="bd-list reveal" style="--d:.7s">${who}</ul>
-        <h3 class="bd-h reveal" style="--d:.85s">How we do it</h3>
-        <ul class="bd-list reveal" style="--d:.95s">${how}</ul>
-        <div class="btn-row reveal" style="--d:1.1s">
+        <p class="watch-link reveal" style="--d:.5s"><a href="https://www.youtube.com/watch?v=${TESTIMONIAL_VIDEO_ID}" target="_blank" rel="noopener">Watch on YouTube</a></p>
+        <h3 class="bd-h reveal" style="--d:.65s">Who we help</h3>
+        <ul class="bd-list reveal" style="--d:.75s">${who}</ul>
+        <h3 class="bd-h reveal" style="--d:.9s">How we do it</h3>
+        <ul class="bd-list reveal" style="--d:1s">${how}</ul>
+        <div class="btn-row reveal" style="--d:1.15s">
           <button type="button" class="btn-ghost" data-act="back">Go back</button>
           <button type="button" class="btn-primary" data-act="to-talk">Schedule a call</button>
         </div>
@@ -428,7 +458,7 @@ const STEPS = {
         boxed: true,
         html: `
         <section class="step">
-          <h2 class="s-title">PreBuilt assets</h2>
+          <h2 class="s-title">Assets ready for turnover</h2>
           <p class="s-sub">No pre-built assets are cleared for display right now. A custom build is always an option.</p>
           <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
           <div class="btn-row">
@@ -439,23 +469,35 @@ const STEPS = {
       };
     }
     const cards = assets
-      .map(
-        (a) => `
+      .map((a) => {
+        // The PMFI card carries the same screenshot carousel as its
+        // breakdown page (Hayden, 2026-12-08).
+        const shots = assetShots(a);
+        const carousel = shots.length
+          ? `<div class="carousel">${shots.map((s, i) => shotFigure(s, i, "data-card-shot")).join("")}
+          <div class="carousel-nav">
+            <button type="button" class="btn-ghost" data-card-prev>Prev</button>
+            <button type="button" class="btn-ghost" data-card-next>Next</button>
+          </div>
+        </div>`
+          : "";
+        return `
       <article class="asset-card">
         <h3>${esc(a.name)}</h3>
         <p class="asset-niche">${esc(a.niche || "")}</p>
         <p class="asset-price">${money(a.ask_price)} <span>Advanced</span></p>
         <p class="asset-down">${money(a.standard_down_payment)} down</p>
+        ${carousel}
         <p class="asset-summary">${esc(a.summary || "")}</p>
         <button type="button" class="btn-primary" data-asset="${esc(a.id)}">View this asset</button>
-      </article>`
-      )
+      </article>`;
+      })
       .join("");
     return {
       boxed: true,
       html: `
       <section class="step">
-        <h2 class="s-title">PreBuilt assets</h2>
+        <h2 class="s-title">Assets ready for turnover</h2>
         <p class="s-sub">Cleared for display and ready for turn-key operation.</p>
         <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
         <div class="asset-grid">${cards}</div>
@@ -469,21 +511,8 @@ const STEPS = {
     // PMFI fallback: an empty Screenshots field on the PMFI row renders
     // the five verified captioned frames instead of an empty carousel;
     // screenshots on the row itself always take precedence.
-    const rowShots = a.screenshots || [];
-    const effectiveShots =
-      rowShots.length > 0
-        ? rowShots
-        : isPmfiAsset(a)
-          ? PMFI_FALLBACK_SCREENSHOTS
-          : rowShots;
-    const shots = effectiveShots
-      .map(
-        (s, i) => `
-      <figure class="shot ${i === 0 ? "active" : ""}" data-shot="${i}">
-        ${s.url ? `<img src="${esc(s.url)}" alt="${esc(s.caption || "")}" loading="lazy" />` : `<div class="shot-frame">${esc(s.caption || "")}</div>`}
-        <figcaption>${esc(s.caption || "")}</figcaption>
-      </figure>`
-      )
+    const shots = assetShots(a)
+      .map((s, i) => shotFigure(s, i, "data-shot"))
       .join("");
     const highlights = (a.highlights || [])
       .map((h) => `<li>${esc(h)}</li>`)
@@ -588,10 +617,12 @@ const STEPS = {
   },
 
   trucker(state) {
+    // The trucker screen floats unboxed like the other opening
+    // screens (Hayden, 2026-12-08).
     return {
-      boxed: true,
+      boxed: false,
       html: `
-      <section class="step">
+      <section class="step float-step">
         <h2 class="s-title">You are in the trucker lane</h2>
         <p class="s-sub">Trucking runs through our partner lane at Come Get Funded, with Regene. Leave your details and we will record your lead there, then choose your next step.</p>
         ${contactFields(state)}
@@ -680,7 +711,7 @@ const STEPS = {
         <p class="q-sub muted">${esc(HQ_PITCH_SUB)}</p>
         ${field}
         <p class="counts-line">${hqCountsLine()}</p>
-        ${leadgenDetail(found, selected)}
+        ${tapLineDetail(found, selected)}
         ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, "", {
           meta: `${selected.length} of ${items.length} dots · ${hqTierShort(selected.length)}`,
           ends: true,
@@ -710,8 +741,8 @@ const STEPS = {
         <h2 class="q-title">Build Your Engine</h2>
         <p class="q-sub">${esc(ENGINE_PITCH)}</p>
         ${field}
+        ${tapLineDetail(found, selected)}
         ${strengthBlock("Engine Power", selected.length, items.length, engineTier(selected.length))}
-        ${detailCard(found ? found.group.label : null, found ? found.item : null, found ? selected.includes(found.item.id) : false)}
         <button type="button" class="btn-primary" data-act="to-review">Review my engine</button>
       </section>`,
     };
@@ -739,23 +770,10 @@ const STEPS = {
           <h3>Package Strength</h3>
           <p class="review-line">${selCount} of ${COMPONENTS.length} dots &middot; ${selPct}%</p>
         </div>`;
-      const priced = pricedPortion(state);
-      if (priced > 0) {
-        const floor = downPaymentFloor(priced);
-        const val = state.payment.downPayment == null ? priced : state.payment.downPayment;
-        paymentHtml = `
-        <div class="pay-block">
-          <div class="strength-top">
-            <span class="strength-label">Down payment</span>
-            <span class="strength-pct"><strong>${money(val)}</strong> <span class="muted">of ${money(priced)} priced portion</span></span>
-          </div>
-          <input type="range" id="f-down" min="${floor}" max="${priced}" step="10" value="${val}"
-            ${state.payment.deflection ? "disabled" : ""} aria-label="Down payment" />
-          <p class="tier">From ${money(floor)} down to the full priced portion up front. Anything not priced here is priced on the consultation call.</p>
-        </div>`;
-      } else {
-        paymentHtml = `<p class="review-note">Your selections are priced on the consultation call.</p>`;
-      }
+      // No priced portion and no down payment slider on the custom
+      // review (Hayden, 2026-12-12): every product in the package is
+      // priced on the consultation call.
+      paymentHtml = `<p class="review-note">Your selections are priced on the consultation call.</p>`;
     } else {
       const groups = state.path === "lead_gen" ? HQ_GROUPS : ENGINE_GROUPS;
       const sel = state.path === "lead_gen" ? state.hq.selected : state.engine.selected;

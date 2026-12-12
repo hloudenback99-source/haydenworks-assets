@@ -317,6 +317,23 @@ function bindStep() {
         go("asset");
       })
     );
+    // The browse card carries its own carousel (same shots as the
+    // breakdown page); cycling is local to the card.
+    $$("[data-card-prev], [data-card-next]", root).forEach((el) =>
+      el.addEventListener("click", () => {
+        const card = el.closest(".asset-card");
+        if (!card) return;
+        const shots = $$("[data-card-shot]", card);
+        if (shots.length < 2) return;
+        const cur = shots.findIndex((s) => s.classList.contains("active"));
+        const from = cur >= 0 ? cur : 0;
+        shots[from].classList.remove("active");
+        const next =
+          (from + (el.hasAttribute("data-card-next") ? 1 : -1) + shots.length) %
+          shots.length;
+        shots[next].classList.add("active");
+      })
+    );
   }
   if (step === "asset") {
     $$("[data-act='shot-prev'], [data-act='shot-next']", root).forEach((el) =>
@@ -374,15 +391,6 @@ function bindStep() {
         render();
       })
     );
-    const down = $("#f-down");
-    if (down)
-      down.addEventListener("input", () => {
-        state.payment.downPayment = Number(down.value);
-        const strong = $(".strength-pct strong", root);
-        if (strong)
-          strong.textContent =
-            "$" + Number(down.value).toLocaleString("en-US");
-      });
   }
 
   bindSwipe();

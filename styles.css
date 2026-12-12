@@ -115,6 +115,9 @@ a { color: var(--cyan); }
 
 .float-step { text-align: center; }
 .float-step.wide { max-width: 680px; margin: 0 auto; }
+.float-step .btn-row { justify-content: center; }
+.float-step .bd-list { justify-content: center; }
+.float-step .field { text-align: left; }
 .shell .step { text-align: left; }
 
 .forge-title {
