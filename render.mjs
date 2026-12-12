@@ -1,0 +1,835 @@
+// Pure render functions: state -> HTML string per step. No DOM access,
+// so the local verification pass can assert every step's markup in Node.
+// app.mjs injects the HTML and wires events.
+
+import {
+  CALENDLY_ASSET_FOUNDRY,
+  TESTIMONIALS_URL,
+  TESTIMONIAL_VIDEO_ID,
+  HW_DESCRIPTION,
+  HW_CLOSER,
+  WHO_WE_HELP,
+  HOW_WE_DO_IT,
+  PREBUILT_DISCLAIMER,
+  ROLES,
+  INTENTS,
+  COMPONENTS,
+  PRODUCTS,
+  HQ_GROUPS,
+  HQ_PITCH_LEDE,
+  HQ_PITCH_SUB,
+  ENGINE_GROUPS,
+  ENGINE_PITCH,
+  TRUCKER_QUIZ_URL,
+} from "./data.mjs";
+import {
+  componentById,
+  pricedPortion,
+  downPaymentFloor,
+  customPackage,
+} from "./payload.mjs";
+import { dotPositions } from "./orb.mjs";
+
+export function esc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function money(n) {
+  return "$" + Number(n || 0).toLocaleString("en-US");
+}
+
+export function calendlyEmbedUrl(base) {
+  const sep = base.includes("?") ? "&" : "?";
+  return (
+    base + sep + "embed_domain=assets.haydenworks.us&embed_type=Inline"
+  );
+}
+
+function testimonialsLink() {
+  return `<p class="testimonials-link"><a href="${TESTIMONIALS_URL}" target="_blank" rel="noopener">See client testimonials</a></p>`;
+}
+
+function contactFields(state, { notes = false } = {}) {
+  const errs = state.fieldErrors || [];
+  return `
+  <div class="fields">
+    <label class="field">
+      <span>Email</span>
+      <input type="email" id="f-email" autocomplete="email" value="${esc(state.contact.email)}" placeholder="you@yourbusiness.com" />
+      ${errs.includes("email") ? '<em class="ferr">Enter a valid email.</em>' : ""}
+    </label>
+    <label class="field">
+      <span>Phone</span>
+      <input type="tel" id="f-phone" autocomplete="tel" value="${esc(state.contact.phone)}" placeholder="(555) 555-5555" />
+      ${errs.includes("phone") ? '<em class="ferr">Enter a phone number.</em>' : ""}
+    </label>
+    ${
+      notes
+        ? `<label class="field">
+      <span>Anything we should know? (optional)</span>
+      <textarea id="f-notes" rows="3" placeholder="Your market, your timeline, what you are trying to build">${esc(state.contact.notes)}</textarea>
+    </label>`
+        : ""
+    }
+  </div>`;
+}
+
+function orbField({ items, selected, centerTitle, centerSub, centerKicker }) {
+  const warm = items.length ? selected.length / items.length : 0;
+  const pts = dotPositions(items.length, warm);
+  const dots = items
+    .map((it, i) => {
+      const on = selected.includes(it.id);
+      const label = it.name || it.label;
+      return `<button type="button" class="odot ${on ? "on" : ""}" data-dot="${esc(it.id)}"
+        style="left:${(pts[i].x * 100).toFixed(2)}%;top:${(pts[i].y * 100).toFixed(2)}%"
+        aria-pressed="${on}" aria-label="${esc(label)}">
+        <span class="odot-code">${esc(it.short)}</span>
+      </button>
+      <span class="odot-label" style="left:${(pts[i].x * 100).toFixed(2)}%;top:${(pts[i].y * 100).toFixed(2)}%">${esc(label)}</span>`;
+    })
+    .join("");
+  return `
+  <div class="orb-field">
+    <canvas class="orb-canvas" aria-hidden="true"></canvas>
+    <div class="orb-center" aria-hidden="true">
+      <span class="orb-center-k">${esc(centerKicker || "Center")}</span>
+      <span class="orb-center-t">${esc(centerTitle)}</span>
+      <span class="orb-center-s">${esc(centerSub)}</span>
+    </div>
+    ${dots}
+  </div>`;
+}
+
+function strengthBlock(label, selected, total, tierText) {
+  const pct = total ? Math.round((selected / total) * 100) : 0;
+  return `
+  <div class="strength">
+    <div class="strength-top">
+      <span class="strength-label">${esc(label)}</span>
+      <span class="strength-pct"><strong>${pct}%</strong> <span class="muted">${selected} of ${total}</span></span>
+    </div>
+    <input type="range" min="0" max="${total}" step="1" value="${selected}" disabled
+      aria-label="${esc(label)}, set by the dots you turn on"
+      style="background:linear-gradient(90deg, var(--accent) ${pct}%, var(--track) ${pct}%)" />
+    <p class="tier">${tierText}</p>
+    <p class="tier muted">The slider moves as you toggle dots. It shows the shape you picked, not a promise of volume or results.</p>
+  </div>`;
+}
+
+function hqTier(n) {
+  if (n === 0) return "<strong>Not started.</strong> Turn on your first dot to start building.";
+  if (n <= 4) return "<strong>Taking shape.</strong> Your HQ has its core territory and first flow of prospects.";
+  if (n <= 8) return "<strong>Building momentum.</strong> Wider coverage and more sources feeding one pipeline.";
+  if (n <= 11) return "<strong>Strong coverage.</strong> Most of your market is watched and your prospects get worked automatically.";
+  return "<strong>Full-strength HQ.</strong> Every county, source, and upgrade running from one coordinated center.";
+}
+
+function engineTier(n) {
+  if (n === 0) return "<strong>Not started.</strong> Turn on your first dot to start building.";
+  if (n <= 3) return "<strong>Taking shape.</strong> Your engine has its first leg and channel connected.";
+  if (n <= 6) return "<strong>Building momentum.</strong> More of the work runs itself, coordinated from the center.";
+  if (n <= 9) return "<strong>Strong coverage.</strong> Most legs and channels are live and working together.";
+  return "<strong>Full power.</strong> Every leg and channel running under one calibration.";
+}
+
+function packageTier(n) {
+  if (n === 0) return "<strong>Not started.</strong> Turn on your first dot to start building.";
+  if (n <= 4) return "<strong>Getting started.</strong> Your package has its first components in place.";
+  if (n <= 8) return "<strong>Taking shape.</strong> The core of your build is assembled.";
+  if (n <= 12) return "<strong>Strong package.</strong> Most of the full build is in your package.";
+  return "<strong>The full build.</strong> Every component of the Asset Foundry build, in one package.";
+}
+
+// Counts line for the package orb, grouped by the product that
+// delivers each component, in the shared counts-line format.
+const PRODUCT_ORDER = ["gbrands", "aiengine", "opphq", "custombuild", "helpdesk"];
+function packageCountsLine() {
+  const counts = new Map();
+  for (const c of COMPONENTS) counts.set(c.product, (counts.get(c.product) || 0) + 1);
+  return PRODUCT_ORDER.filter((p) => counts.has(p))
+    .map((p) => {
+      const n = counts.get(p);
+      return `${PRODUCTS[p]}: ${n} dot${n === 1 ? "" : "s"}`;
+    })
+    .join(" &middot; ");
+}
+
+// Live description under the package orb: the last tapped component's
+// blurb with the product that delivers it (the shared orb view's
+// detail area, same as the Lead Gen and AI Engine steps).
+function componentDetail(comp, on) {
+  if (!comp)
+    return `<div class="detail" aria-live="polite">
+      <p class="d-k">Start here</p>
+      <h3>Tap a dot to see what it adds</h3>
+      <p>Every dot is a component of the build. Tap one to read what it does and which product delivers it, and tap again to turn it off.</p>
+    </div>`;
+  return `<div class="detail" aria-live="polite">
+    <p class="d-k">Delivered by ${esc(PRODUCTS[comp.product])}</p>
+    <h3>${esc(comp.label)}</h3>
+    <p>${esc(comp.blurb)} <strong>${on ? "In your package." : "Off. Tap to add it."}</strong></p>
+  </div>`;
+}
+
+function detailCard(groupLabel, item, on) {
+  if (!item)
+    return `<div class="detail" aria-live="polite">
+      <p class="d-k">Start here</p>
+      <h3>Tap a dot to see what it adds</h3>
+      <p>Every dot is a piece of the build. Tap one to read what it does, and tap again to turn it off.</p>
+    </div>`;
+  return `<div class="detail" aria-live="polite">
+    <p class="d-k">${esc(groupLabel)}</p>
+    <h3>${esc(item.name)}</h3>
+    <p>${esc(item.desc)} <strong>${on ? "On in your build." : "Off. Tap to add it."}</strong></p>
+  </div>`;
+}
+
+// The industry step's footer. When the scoped industry answer is
+// private money lending (Hayden, 2026-12-12), the step ends the
+// funnel: the GBrands notice shows and the button reads "Continue to
+// GBrands", which leaves for the GBrands page on haydenworks.us.
+function pmlStepFooter(state) {
+  if (state.custom.pmlRedirect)
+    return `
+        <p class="pml-note">Private money lending goes through GBrands</p>
+        <button type="button" class="btn-primary" data-act="to-gbrands">Continue to GBrands</button>`;
+  return `
+        <button type="button" class="btn-primary" data-act="next">Next</button>`;
+}
+
+function findInGroups(groups, id) {
+  for (const g of groups)
+    for (const it of g.items) if (it.id === id) return { group: g, item: it };
+  return null;
+}
+
+// ------------------------------------------------------------------ steps
+
+const STEPS = {
+  welcome() {
+    return {
+      boxed: false,
+      html: `
+      <section class="step float-step">
+        <h1 class="forge-title">Preparing the Forge</h1>
+        <p class="lede">Welcome to the Asset Foundry. A few quick questions, and we shape the right next step for your business.</p>
+        <button type="button" class="btn-primary" data-act="next">Begin</button>
+      </section>`,
+    };
+  },
+
+  name(state) {
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">My name is...</h2>
+        <input type="text" id="f-name" class="big-input" autocomplete="name"
+          placeholder="Your name" value="${esc(state.name)}" />
+        ${(state.fieldErrors || []).includes("name") ? '<p class="ferr center">Tell us your name to continue.</p>' : ""}
+        <button type="button" class="btn-primary" data-act="next">Next</button>
+      </section>`,
+    };
+  },
+
+  role(state) {
+    const opts = ROLES.map(
+      (r) =>
+        `<option value="${r.value}" ${state.role === r.value ? "selected" : ""}>${r.label}</option>`
+    ).join("");
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">I am...</h2>
+        <select id="f-role" class="big-select">
+          <option value="" ${!state.role ? "selected" : ""}>Choose one</option>
+          ${opts}
+        </select>
+        <button type="button" class="btn-primary" data-act="next">Next</button>
+      </section>`,
+    };
+  },
+
+  team(state) {
+    const v = state.teamSize || 1;
+    return {
+      boxed: false,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">My team is...</h2>
+        <div class="team-read"><strong id="team-read">${v === 1 ? "Just me" : v >= 25 ? "25+" : v + " people"}</strong></div>
+        <input type="range" id="f-team" min="1" max="25" step="1" value="${v}" aria-label="Team size" />
+        <button type="button" class="btn-primary" data-act="next">Next</button>
+      </section>`,
+    };
+  },
+
+  intent(state) {
+    const cards = INTENTS.map(
+      (i) => `
+      <button type="button" class="choice-card" data-intent="${i.id}">
+        <span class="choice-title">${esc(i.title)}</span>
+        <span class="choice-blurb">${esc(i.blurb)}</span>
+      </button>`
+    ).join("");
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">I'm Looking For</h2>
+        <div class="choice-grid">${cards}</div>
+      </section>`,
+    };
+  },
+
+  info() {
+    const who = WHO_WE_HELP.map((w) => `<li>${esc(w)}</li>`).join("");
+    const how = HOW_WE_DO_IT.map((w) => `<li>${esc(w)}</li>`).join("");
+    return {
+      boxed: true,
+      swipe: true,
+      html: `
+      <section class="step">
+        <div class="video-frame reveal" style="--d:.1s">
+          <iframe src="https://www.youtube.com/embed/${TESTIMONIAL_VIDEO_ID}"
+            title="Client testimonial" loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen></iframe>
+        </div>
+        <p class="watch-link reveal" style="--d:.2s"><a href="https://www.youtube.com/watch?v=${TESTIMONIAL_VIDEO_ID}" target="_blank" rel="noopener">Watch on YouTube</a></p>
+        <p class="hw-statement reveal" style="--d:.3s">${esc(HW_DESCRIPTION)}</p>
+        <p class="hw-closer reveal" style="--d:.45s">${esc(HW_CLOSER)}</p>
+        <h3 class="bd-h reveal" style="--d:.6s">Who we help</h3>
+        <ul class="bd-list reveal" style="--d:.7s">${who}</ul>
+        <h3 class="bd-h reveal" style="--d:.85s">How we do it</h3>
+        <ul class="bd-list reveal" style="--d:.95s">${how}</ul>
+        <div class="btn-row reveal" style="--d:1.1s">
+          <button type="button" class="btn-ghost" data-act="back">Go back</button>
+          <button type="button" class="btn-primary" data-act="to-talk">Schedule a call</button>
+        </div>
+      </section>`,
+    };
+  },
+
+  talk(state) {
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">Let's talk it through</h2>
+        <p class="s-sub">Tell us where to send the meeting details, then pick your time. The consultation is a working conversation about your situation and the build that fits it.</p>
+        ${contactFields(state)}
+        ${testimonialsLink()}
+        <div class="btn-row">
+          <button type="button" class="btn-ghost" data-act="back">Back</button>
+          <button type="button" class="btn-primary" data-act="open-calendly">Open the calendar</button>
+        </div>
+        <div class="btn-row">
+          <button type="button" class="btn-ghost wide" data-act="booked">I've booked my time</button>
+        </div>
+        ${state.submitError ? '<p class="ferr center">Something went wrong saving your details. Check your connection and try again.</p>' : ""}
+      </section>`,
+    };
+  },
+
+  fork() {
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">How would you like to start?</h2>
+        <div class="choice-grid">
+          <button type="button" class="choice-card" data-fork="prebuilt">
+            <span class="choice-title">PreBuilt</span>
+            <span class="choice-blurb">Seasoned, turn-key business assets, ready for operation.</span>
+          </button>
+          <button type="button" class="choice-card" data-fork="custom">
+            <span class="choice-title">Custom</span>
+            <span class="choice-blurb">Build your own package, shaped around your business.</span>
+          </button>
+        </div>
+      </section>`,
+    };
+  },
+
+  disclaimer() {
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">Before you browse</h2>
+        <p class="disclaimer">${esc(PREBUILT_DISCLAIMER)}</p>
+        <div class="btn-row">
+          <button type="button" class="btn-ghost" data-act="back">Go back</button>
+          <button type="button" class="btn-primary" data-act="accept-disclaimer">I understand</button>
+        </div>
+      </section>`,
+    };
+  },
+
+  browse(state) {
+    const assets = state.prebuilt.assets || [];
+    if (!assets.length) {
+      return {
+        boxed: true,
+        html: `
+        <section class="step">
+          <h2 class="s-title">PreBuilt assets</h2>
+          <p class="s-sub">No pre-built assets are cleared for display right now. A custom build is always an option.</p>
+          <div class="btn-row">
+            <button type="button" class="btn-ghost" data-act="back">Back</button>
+            <button type="button" class="btn-primary" data-act="to-custom">Build your own package</button>
+          </div>
+        </section>`,
+      };
+    }
+    const cards = assets
+      .map(
+        (a) => `
+      <article class="asset-card">
+        <h3>${esc(a.name)}</h3>
+        <p class="asset-niche">${esc(a.niche || "")}</p>
+        <p class="asset-price">${money(a.ask_price)} <span>Advanced</span></p>
+        <p class="asset-down">${money(a.standard_down_payment)} down</p>
+        <p class="asset-summary">${esc(a.summary || "")}</p>
+        <button type="button" class="btn-primary" data-asset="${esc(a.id)}">View this asset</button>
+      </article>`
+      )
+      .join("");
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">PreBuilt assets</h2>
+        <p class="s-sub">Cleared for display and ready for turn-key operation.</p>
+        <div class="asset-grid">${cards}</div>
+      </section>`,
+    };
+  },
+
+  asset(state) {
+    const a = state.prebuilt.asset;
+    if (!a) return STEPS.browse(state);
+    const shots = (a.screenshots || [])
+      .map(
+        (s, i) => `
+      <figure class="shot ${i === 0 ? "active" : ""}" data-shot="${i}">
+        ${s.url ? `<img src="${esc(s.url)}" alt="${esc(s.caption || "")}" loading="lazy" />` : `<div class="shot-frame">${esc(s.caption || "")}</div>`}
+        <figcaption>${esc(s.caption || "")}</figcaption>
+      </figure>`
+      )
+      .join("");
+    const highlights = (a.highlights || [])
+      .map((h) => `<li>${esc(h)}</li>`)
+      .join("");
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">${esc(a.name)}</h2>
+        <p class="asset-niche">${esc(a.niche || "")}${a.domain ? " &middot; " + esc(a.domain) : ""}</p>
+        <div class="carousel">${shots}
+          <div class="carousel-nav">
+            <button type="button" class="btn-ghost" data-act="shot-prev">Prev</button>
+            <button type="button" class="btn-ghost" data-act="shot-next">Next</button>
+          </div>
+        </div>
+        <p class="asset-price big">${money(a.ask_price)} <span>Advanced</span></p>
+        <p class="asset-terms">${esc(a.payment_terms || "")}</p>
+        <p class="asset-summary">${esc(a.summary || "")}</p>
+        ${highlights ? `<h3 class="bd-h">Highlights</h3><ul class="bd-list">${highlights}</ul>` : ""}
+        ${a.live_site ? `<p class="watch-link"><a href="${esc(a.live_site)}" target="_blank" rel="noopener">Visit the live site</a></p>` : ""}
+        <div class="btn-row">
+          <button type="button" class="btn-ghost" data-act="back">Back</button>
+          <button type="button" class="btn-ghost" data-act="book-demo">Book a private demo</button>
+          <button type="button" class="btn-primary" data-act="to-prebuilt-confirm">Start with this asset</button>
+        </div>
+      </section>`,
+    };
+  },
+
+  "prebuilt-confirm"(state) {
+    const a = state.prebuilt.asset;
+    if (!a) return STEPS.browse(state);
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">Your outline</h2>
+        <div class="review-group">
+          <h3>${esc(a.name)}</h3>
+          <p class="review-line">${money(a.ask_price)} Advanced &middot; ${money(a.standard_down_payment)} down</p>
+          <p class="review-note">${esc(a.payment_terms || "")}</p>
+        </div>
+        ${contactFields(state, { notes: true })}
+        ${testimonialsLink()}
+        <div class="btn-row">
+          <button type="button" class="btn-ghost" data-act="back">Back</button>
+          <button type="button" class="btn-primary" data-act="submit">Confirm my outline</button>
+        </div>
+        ${state.submitError ? '<p class="ferr center">Something went wrong saving your outline. Check your connection and try again.</p>' : ""}
+      </section>`,
+    };
+  },
+
+  "industry-mode"() {
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">Are you building in your current industry, or moving to a new one?</h2>
+        <div class="choice-grid">
+          <button type="button" class="choice-card" data-mode="current">
+            <span class="choice-title">My current industry</span>
+            <span class="choice-blurb">Build on the work you already do.</span>
+          </button>
+          <button type="button" class="choice-card" data-mode="new">
+            <span class="choice-title">A new industry</span>
+            <span class="choice-blurb">Take your experience somewhere new.</span>
+          </button>
+        </div>
+      </section>`,
+    };
+  },
+
+  "industry-now"(state) {
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">What do you do now?</h2>
+        <input type="text" id="f-industry-now" class="big-input" placeholder="Your industry or trade"
+          value="${esc(state.custom.industryNow)}" />
+        ${pmlStepFooter(state)}
+      </section>`,
+    };
+  },
+
+  "industry-new"(state) {
+    return {
+      boxed: false,
+      swipe: true,
+      html: `
+      <section class="step float-step">
+        <h2 class="q-title">Which one?</h2>
+        <input type="text" id="f-industry-new" class="big-input" placeholder="The industry you are moving into"
+          value="${esc(state.custom.industryNew)}" />
+        ${pmlStepFooter(state)}
+      </section>`,
+    };
+  },
+
+  trucker(state) {
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">You are in the trucker lane</h2>
+        <p class="s-sub">Trucking runs through our partner lane at Come Get Funded, with Regene. Leave your details and we will record your lead there, then choose your next step.</p>
+        ${contactFields(state)}
+        ${(state.fieldErrors || []).includes("email") || (state.fieldErrors || []).includes("phone") ? '<p class="ferr center">Add a valid email and phone so the partner lane can reach you.</p>' : ""}
+        <div class="choice-grid">
+          ${
+            TRUCKER_QUIZ_URL
+              ? `<a class="choice-card" href="${esc(TRUCKER_QUIZ_URL)}" data-exit-choice="quiz">
+            <span class="choice-title">What's Your Exit</span>
+            <span class="choice-blurb">Take the Trucker's Exit Plan Quiz.</span>
+          </a>`
+              : `<button type="button" class="choice-card" data-exit-choice="quiz">
+            <span class="choice-title">What's Your Exit</span>
+            <span class="choice-blurb">Take the Trucker's Exit Plan Quiz.</span>
+          </button>`
+          }
+          <button type="button" class="choice-card" data-exit-choice="package">
+            <span class="choice-title">Build Your Own Package</span>
+            <span class="choice-blurb">Head into Stage Your Build and shape a package.</span>
+          </button>
+        </div>
+      </section>`,
+    };
+  },
+
+  orb(state) {
+    const selected = state.custom.components;
+    const items = COMPONENTS;
+    const field = orbField({
+      items,
+      selected,
+      centerKicker: "Your Package",
+      centerTitle: selected.length + " / " + items.length,
+      centerSub: "Stage your build",
+    });
+    const found = state.custom.detailId ? componentById(state.custom.detailId) : null;
+    const chips = selected.length
+      ? `<div class="chips">${selected
+          .map((id) => {
+            const c = componentById(id);
+            return c
+              ? `<span class="chip">${esc(c.label)}<button type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(c.label)}">&times;</button></span>`
+              : "";
+          })
+          .join("")}</div>`
+      : "";
+    return {
+      boxed: false,
+      html: `
+      <section class="step float-step wide">
+        <p class="brandline">HaydenWorks &middot; Asset Foundry</p>
+        <h2 class="q-title">Build Your Package</h2>
+        <p class="q-sub">Tap a dot to toggle it on or off and read what it adds.</p>
+        ${field}
+        <p class="counts-line">${packageCountsLine()}</p>
+        ${componentDetail(found, found ? selected.includes(found.id) : false)}
+        ${chips}
+        ${strengthBlock("Package Strength", selected.length, items.length, packageTier(selected.length))}
+        <button type="button" class="btn-primary" data-act="to-review" ${selected.length ? "" : "disabled"}>Review my package</button>
+      </section>`,
+    };
+  },
+
+  leadgen(state) {
+    const items = HQ_GROUPS.flatMap((g) => g.items);
+    const selected = state.hq.selected;
+    const field = orbField({
+      items,
+      selected,
+      centerTitle: "OpportunityHQ",
+      centerSub: "Coordination & lead flow",
+    });
+    const found = state.hq.detailId ? findInGroups(HQ_GROUPS, state.hq.detailId) : null;
+    return {
+      boxed: false,
+      html: `
+      <section class="step float-step wide">
+        <p class="brandline">HaydenWorks &middot; OpportunityHQ</p>
+        <h2 class="q-title">Build Your HQ</h2>
+        <p class="q-sub">${esc(HQ_PITCH_LEDE)}</p>
+        <p class="q-sub muted">${esc(HQ_PITCH_SUB)}</p>
+        ${field}
+        ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, hqTier(selected.length))}
+        ${detailCard(found ? found.group.label : null, found ? found.item : null, found ? selected.includes(found.item.id) : false)}
+        <button type="button" class="btn-primary" data-act="to-review">Review my HQ</button>
+      </section>`,
+    };
+  },
+
+  engines(state) {
+    const items = ENGINE_GROUPS.flatMap((g) => g.items);
+    const selected = state.engine.selected;
+    const field = orbField({
+      items,
+      selected,
+      centerTitle: "Calibration & Coordination",
+      centerSub: "The center of your engine",
+    });
+    const found = state.engine.detailId ? findInGroups(ENGINE_GROUPS, state.engine.detailId) : null;
+    return {
+      boxed: false,
+      html: `
+      <section class="step float-step wide">
+        <p class="brandline">HaydenWorks &middot; AI Engines</p>
+        <h2 class="q-title">Build Your Engine</h2>
+        <p class="q-sub">${esc(ENGINE_PITCH)}</p>
+        ${field}
+        ${strengthBlock("Engine Power", selected.length, items.length, engineTier(selected.length))}
+        ${detailCard(found ? found.group.label : null, found ? found.item : null, found ? selected.includes(found.item.id) : false)}
+        <button type="button" class="btn-primary" data-act="to-review">Review my engine</button>
+      </section>`,
+    };
+  },
+
+  review(state) {
+    let groupsHtml = "";
+    let paymentHtml = "";
+    if (state.path === "custom") {
+      const products = customPackage(state);
+      groupsHtml = products
+        .map(
+          (p) => `
+        <div class="review-group">
+          <h3>${esc(p.product)}${p.price ? ` <span class="review-price">${money(p.price)}</span>` : ""}</h3>
+          <p class="review-line">${p.components.map((c) => esc(c.label)).join(" &middot; ")}</p>
+          <p class="review-note">${esc(p.priceNote)}</p>
+        </div>`
+        )
+        .join("");
+      const selCount = (state.custom.components || []).length;
+      const selPct = Math.round((selCount / COMPONENTS.length) * 100);
+      groupsHtml += `
+        <div class="review-group">
+          <h3>Package Strength</h3>
+          <p class="review-line">${selCount} of ${COMPONENTS.length} dots &middot; ${selPct}%</p>
+        </div>`;
+      const priced = pricedPortion(state);
+      if (priced > 0) {
+        const floor = downPaymentFloor(priced);
+        const val = state.payment.downPayment == null ? priced : state.payment.downPayment;
+        paymentHtml = `
+        <div class="pay-block">
+          <div class="strength-top">
+            <span class="strength-label">Down payment</span>
+            <span class="strength-pct"><strong>${money(val)}</strong> <span class="muted">of ${money(priced)} priced portion</span></span>
+          </div>
+          <input type="range" id="f-down" min="${floor}" max="${priced}" step="10" value="${val}"
+            ${state.payment.deflection ? "disabled" : ""} aria-label="Down payment" />
+          <p class="tier">From ${money(floor)} down to the full priced portion up front. Anything not priced here is priced on the consultation call.</p>
+        </div>`;
+      } else {
+        paymentHtml = `<p class="review-note">Your selections are priced on the consultation call.</p>`;
+      }
+    } else {
+      const groups = state.path === "lead_gen" ? HQ_GROUPS : ENGINE_GROUPS;
+      const sel = state.path === "lead_gen" ? state.hq.selected : state.engine.selected;
+      groupsHtml = groups
+        .map((g) => {
+          const names = g.items.filter((it) => sel.includes(it.id)).map((it) => it.name);
+          if (!names.length) return "";
+          return `
+        <div class="review-group">
+          <h3>${esc(g.label)}</h3>
+          <p class="review-line">${names.map(esc).join(" &middot; ")}</p>
+        </div>`;
+        })
+        .join("");
+      paymentHtml = `<p class="review-note">Your selections are priced on the consultation call.</p>`;
+    }
+    const defl = state.payment.deflection;
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">Your package outline</h2>
+        <p class="s-sub">This outline is the final confirmation of your build. Confirming it creates the initial version of your digital contract, which we review together on your consultation.</p>
+        ${groupsHtml}
+        ${paymentHtml}
+        <div class="deflections">
+          <button type="button" class="btn-ghost ${defl === "not_decision_maker" ? "on" : ""}" data-deflection="not_decision_maker">I'm not the decision maker</button>
+          <button type="button" class="btn-ghost ${defl === "dont_know" ? "on" : ""}" data-deflection="dont_know">I Don't Know</button>
+        </div>
+        ${contactFields(state, { notes: true })}
+        ${testimonialsLink()}
+        <div class="btn-row">
+          <button type="button" class="btn-ghost" data-act="back">Back</button>
+          <button type="button" class="btn-primary" data-act="submit">Confirm my outline</button>
+        </div>
+        ${state.submitError ? '<p class="ferr center">Something went wrong saving your outline. Check your connection and try again.</p>' : ""}
+      </section>`,
+    };
+  },
+
+  schedule() {
+    return {
+      boxed: true,
+      html: `
+      <section class="step">
+        <h2 class="s-title">Schedule your free consultation</h2>
+        <p class="s-sub">Pick a time for your free consultation and package review. Your outline is saved and will be in front of us on the call.</p>
+        <div class="cal-frame">
+          <iframe src="${calendlyEmbedUrl(CALENDLY_ASSET_FOUNDRY)}" title="Schedule your consultation" loading="lazy"></iframe>
+        </div>
+        <p class="watch-link"><a href="${CALENDLY_ASSET_FOUNDRY}" target="_blank" rel="noopener">Open the calendar in a new tab</a></p>
+        <div class="btn-row">
+          <button type="button" class="btn-primary" data-act="booked-done">I've booked my time</button>
+        </div>
+      </section>`,
+    };
+  },
+
+  done(state) {
+    return {
+      boxed: true,
+      html: `
+      <section class="step center-step">
+        <div class="done-mark" aria-hidden="true">&#10003;</div>
+        <h2 class="s-title">You're set</h2>
+        <p class="s-sub">${state.path === "trucker"
+          ? "Your lead is recorded with our partner lane at Come Get Funded. Watch for a follow-up from Regene's team."
+          : "Your outline is saved, and your consultation is where we review it together and map the next step."}</p>
+      </section>`,
+    };
+  },
+};
+
+export function renderStep(state) {
+  const fn = STEPS[state.step] || STEPS.welcome;
+  return fn(state);
+}
+
+// ------------------------------------------------------------- popups
+// (No service-card modal: the package orb uses the shared orb view's
+// inline detail area since Hayden's 2026-12-12 orb update.)
+
+export function calendlyPopupHTML(url, title) {
+  return `
+  <div class="popup-card cal" role="dialog" aria-modal="true" aria-label="${esc(title || "Schedule a call")}">
+    <div class="popup-head">
+      <h3>${esc(title || "Schedule a call")}</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button>
+    </div>
+    <div class="popup-body cal-body">
+      <iframe src="${calendlyEmbedUrl(url)}" title="Schedule a call" loading="lazy"></iframe>
+      <p class="watch-link"><a href="${esc(url)}" target="_blank" rel="noopener">Open the calendar in a new tab</a></p>
+    </div>
+  </div>`;
+}
+
+export function statusPopupHTML(status) {
+  if (!status) {
+    return `
+  <div class="popup-card" role="dialog" aria-modal="true" aria-label="App status">
+    <div class="popup-head"><h3>App Status</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
+    <div class="popup-body"><p>Status is unavailable right now.</p></div>
+  </div>`;
+  }
+  const fmt = (t) => {
+    if (!t) return "";
+    const d = new Date(t);
+    return isNaN(d) ? "" : d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
+  };
+  return `
+  <div class="popup-card" role="dialog" aria-modal="true" aria-label="App status">
+    <div class="popup-head"><h3>App Status</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
+    <div class="popup-body">
+      <p class="status-headline"><span class="dot-ind ${esc(status.state || "operational")}"></span>${esc(status.headline || "")}</p>
+      ${status.last_change_what ? `<p><strong>Last update:</strong> ${esc(status.last_change_what)}${status.last_change_at ? " &middot; " + esc(fmt(status.last_change_at)) : ""}</p>` : ""}
+      ${status.next_change_what ? `<p><strong>Next update:</strong> ${esc(status.next_change_what)}${status.next_change_at ? " &middot; " + esc(fmt(status.next_change_at)) : ""}</p>` : ""}
+    </div>
+  </div>`;
+}
+
+export function reportPopupHTML() {
+  return `
+  <div class="popup-card" role="dialog" aria-modal="true" aria-label="Report an issue or suggestion">
+    <div class="popup-head"><h3>Report</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
+    <div class="popup-body">
+      <label class="field"><span>Kind</span>
+        <select id="r-kind" class="big-select">
+          <option value="issue">Issue</option>
+          <option value="suggestion">Suggestion</option>
+        </select></label>
+      <label class="field"><span>Details</span>
+        <textarea id="r-body" rows="4" placeholder="What happened, or what would you suggest?"></textarea></label>
+      <label class="field"><span>Email (optional)</span>
+        <input type="email" id="r-email" autocomplete="email" placeholder="you@yourbusiness.com" /></label>
+      <p class="ferr" id="r-error" hidden>Write a few details first.</p>
+      <p class="ok-line" id="r-ok" hidden>Thank you. Your report is in.</p>
+      <button type="button" class="btn-primary wide" data-send-report>Send report</button>
+    </div>
+  </div>`;
+}
