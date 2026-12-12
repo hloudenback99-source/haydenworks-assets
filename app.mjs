@@ -471,7 +471,10 @@ async function loadInventory() {
     }
     state.prebuilt.loaded = true;
   }
-  go("browse");
+  // Deep links land on browse directly; re-render in place rather
+  // than pushing browse onto its own history.
+  if (state.step === "browse") render();
+  else go("browse");
 }
 
 // ------------------------------------------------------------ orbs
@@ -615,9 +618,19 @@ async function boot() {
     reduced ? 50 : 900
   );
 
+  // Deep link: ?view=prebuilt lands directly on the PreBuilt
+  // inventory browser (the "Browse Prebuilt Inventory" link
+  // target, Hayden 2026-12-12). The steps it skips stay at their
+  // defaults, and Back returns to the funnel start.
+  const view = new URLSearchParams(window.location.search).get("view");
   // Deep link for verification and support: #/step/<id>
   const m = window.location.hash.match(/#\/step\/([a-z-]+)/);
-  if (m) {
+  if (view === "prebuilt") {
+    state.path = "prebuilt";
+    state.step = "browse";
+    history.push("welcome");
+    loadInventory();
+  } else if (m) {
     const known = [
       "welcome","name","role","team","intent","info","talk","fork","disclaimer",
       "browse","asset","prebuilt-confirm","industry-mode","industry-now",
