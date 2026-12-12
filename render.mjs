@@ -622,6 +622,8 @@ const STEPS = {
         ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, hqTier(selected.length))}
         ${detailCard(found ? found.group.label : null, found ? found.item : null, found ? selected.includes(found.item.id) : false)}
         <button type="button" class="btn-primary" data-act="to-review">Review my HQ</button>
+        <br>
+        <a class="btn-demo" href="https://hq.haydenworks.us" target="_blank" rel="noopener">Try the Demo &rarr;</a>
       </section>`,
     };
   },
