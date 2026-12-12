@@ -204,7 +204,7 @@ export const HQ_GROUPS = [
     label: "Lead gen sources",
     sub: "Where prospects come from. Turn on the source types that fit how your market moves.",
     items: [
-      { id: "src-direct", short: "DR", name: "Direct requests", desc: "People who reach out to you directly. These are worked first, ahead of everything else.", on: false },
+      { id: "src-direct", short: "DR", name: "Direct requests", desc: "Open public requests for what you offer, caught by the scanner as source signals and worked first.", on: false },
       { id: "src-signals", short: "MS", name: "Market signals", desc: "Shifts, listings, launches, and moves in your market that signal a prospect is ready to talk.", on: false },
       { id: "src-referral", short: "RP", name: "Referral partners", desc: "Introductions from partners and past clients, routed into the same feed.", on: false },
       { id: "src-community", short: "CS", name: "Community & social", desc: "Conversations in your community and social channels, caught while interest is warm.", on: false },
