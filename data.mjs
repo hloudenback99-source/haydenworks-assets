@@ -32,6 +32,21 @@ export const HOW_WE_DO_IT = [
 export const PREBUILT_DISCLAIMER =
   "These are pre-built, seasoned business assets. They are ready for turn-key operation and include full brand, site, and system package- often with automation and AI engines. Revenue is not guaranteed.";
 
+// PMFI screenshot fallback (BEHAVIOR-INVENTORY PreBuilt item 3, same
+// fallback as the Muse artifact funnel): the Notion inventory row's
+// Screenshots field is empty, so until it is populated the PMFI
+// breakdown carousel renders these five verified screenshot highlights
+// as captioned frames. Entries carry no URL, so each renders as a
+// .shot-frame caption card (frontend/assets/README.md); no image URLs
+// are invented. The row's own Screenshots take precedence when present.
+export const PMFI_FALLBACK_SCREENSHOTS = [
+  { caption: "Live homepage", url: "" },
+  { caption: "Product lineup", url: "" },
+  { caption: "Borrower intake form", url: "" },
+  { caption: "HPMOS dashboard", url: "" },
+  { caption: "Deal pipeline", url: "" },
+];
+
 // VERBATIM explainer (standing copy, used wherever the circuit is mentioned)
 export const WHITE_LABEL_CIRCUIT_EXPLAINER =
   "The white label circuit is a network of lending partners whose capital you can offer under your own brand, so you can fund deals without being the lender yourself.";

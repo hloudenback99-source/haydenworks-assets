@@ -11,6 +11,7 @@ import {
   WHO_WE_HELP,
   HOW_WE_DO_IT,
   PREBUILT_DISCLAIMER,
+  PMFI_FALLBACK_SCREENSHOTS,
   ROLES,
   INTENTS,
   COMPONENTS,
@@ -40,6 +41,16 @@ export function esc(s) {
 
 function money(n) {
   return "$" + Number(n || 0).toLocaleString("en-US");
+}
+
+// The PMFI screenshot fallback is PMFI-only: its captions name PMFI
+// surfaces (HPMOS dashboard, borrower intake form), so another asset
+// with an empty Screenshots field must not inherit them.
+function isPmfiAsset(a) {
+  return (
+    String(a.name || "").startsWith("Private Money For Investors") ||
+    String(a.domain || "").includes("privatemoneyforinvestors.com")
+  );
 }
 
 export function calendlyEmbedUrl(base) {
@@ -423,7 +434,17 @@ const STEPS = {
   asset(state) {
     const a = state.prebuilt.asset;
     if (!a) return STEPS.browse(state);
-    const shots = (a.screenshots || [])
+    // PMFI fallback: an empty Screenshots field on the PMFI row renders
+    // the five verified captioned frames instead of an empty carousel;
+    // screenshots on the row itself always take precedence.
+    const rowShots = a.screenshots || [];
+    const effectiveShots =
+      rowShots.length > 0
+        ? rowShots
+        : isPmfiAsset(a)
+          ? PMFI_FALLBACK_SCREENSHOTS
+          : rowShots;
+    const shots = effectiveShots
       .map(
         (s, i) => `
       <figure class="shot ${i === 0 ? "active" : ""}" data-shot="${i}">
