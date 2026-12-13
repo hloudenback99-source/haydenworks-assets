@@ -25,8 +25,14 @@ import {
   calendlyPopupHTML,
   statusPopupHTML,
   reportPopupHTML,
+  disclaimerPopupHTML,
+  groupArcs,
+  orbCenterTitle,
+  orbCountsHTML,
+  orbDetailZoneHTML,
+  orbStrengthHTML,
 } from "./render.mjs";
-import { createOrb, dotPositions } from "./orb.mjs";
+import { createOrb, dotPositions, arcLabelPositions } from "./orb.mjs";
 import * as api from "./api.mjs";
 
 const $ = (sel, root) => (root || document).querySelector(sel);
@@ -52,7 +58,7 @@ const state = {
   hq: { selected: defaultOrbState(HQ_GROUPS), detailId: null },
   engine: { selected: defaultOrbState(ENGINE_GROUPS), detailId: null },
   payment: { downPayment: null, deflection: null },
-  prebuilt: { assets: [], asset: null, loaded: false, loading: false, loadError: false, shot: 0 },
+  prebuilt: { assets: [], asset: null, loaded: false, loading: false, loadError: false, shot: 0, viaGate: false },
   trucker: { exitChoice: null },
   fieldErrors: [],
   submitError: false,
@@ -62,6 +68,7 @@ const state = {
 let history = [];
 let orb = null;
 let appStatus = null;
+let appStatusFetchedAt = 0;
 
 const root = $("#step-root");
 const backPill = $("#back-pill");
@@ -130,18 +137,21 @@ function orbConfig() {
       items: COMPONENTS,
       selected: state.custom.components,
       onFresh: true,
+      arcs: null, // products interleave on this ring; per-dot tags instead
     };
   }
   if (state.step === "leadgen") {
     return {
       items: HQ_GROUPS.flatMap((g) => g.items),
       selected: state.hq.selected,
+      arcs: groupArcs(HQ_GROUPS),
     };
   }
   if (state.step === "engines") {
     return {
       items: ENGINE_GROUPS.flatMap((g) => g.items),
       selected: state.engine.selected,
+      arcs: groupArcs(ENGINE_GROUPS),
     };
   }
   return null;
@@ -179,6 +189,15 @@ function refreshOrb(freshId) {
     el.style.left = pts[i].x * 100 + "%";
     el.style.top = pts[i].y * 100 + "%";
   });
+  // Group arc labels ride the same warmth contraction as the dots.
+  if (cfg.arcs) {
+    const arcPts = arcLabelPositions(cfg.arcs, cfg.items.length, warm);
+    $$(".orb-arc-label").forEach((el, i) => {
+      if (!arcPts[i]) return;
+      el.style.left = arcPts[i].x * 100 + "%";
+      el.style.top = arcPts[i].y * 100 + "%";
+    });
+  }
 }
 
 // ------------------------------------------------------------ popups
@@ -206,6 +225,22 @@ document.addEventListener("keydown", (e) => {
 
 // ------------------------------------------------------------ submit
 
+// GUI plan item 9: while a save is in flight the submit controls
+// disable and the primary button reads "Saving", so the wait is
+// visible and a second submit cannot fire. Every exit path from
+// doSubmit re-renders (validation error, save error, or the success
+// navigation), which restores the buttons.
+function setSubmitPending() {
+  $$("[data-act='submit'], [data-act='booked'], [data-exit-choice]", root).forEach(
+    (b) => {
+      b.disabled = true;
+      b.classList.add("is-disabled");
+    }
+  );
+  const primary = $("[data-act='submit'], [data-act='booked']", root);
+  if (primary) primary.textContent = "Saving";
+}
+
 async function doSubmit(after) {
   captureInputs();
   const payload = buildSubmission(state);
@@ -215,6 +250,7 @@ async function doSubmit(after) {
     render();
     return;
   }
+  setSubmitPending();
   try {
     const res = await api.submitFunnel(payload);
     state.submittedId = res && res.id;
@@ -321,17 +357,38 @@ function bindStep() {
     // carousel; the carousel lives on the detail view alone.
   }
   if (step === "asset") {
+    // HWAF Step 4: the carousel answers buttons, keyboard, and a
+    // horizontal drag or swipe alike, and the position counter in
+    // "1 of 5" form tracks every change.
+    const switchShot = (dir) => {
+      const shots = $$(".shot", root);
+      if (!shots.length) return;
+      shots[state.prebuilt.shot].classList.remove("active");
+      state.prebuilt.shot =
+        (state.prebuilt.shot + dir + shots.length) % shots.length;
+      shots[state.prebuilt.shot].classList.add("active");
+      const counter = $(".carousel-count", root);
+      if (counter)
+        counter.textContent = state.prebuilt.shot + 1 + " of " + shots.length;
+    };
     $$("[data-act='shot-prev'], [data-act='shot-next']", root).forEach((el) =>
-      el.addEventListener("click", () => {
-        const shots = $$(".shot", root);
-        if (!shots.length) return;
-        shots[state.prebuilt.shot].classList.remove("active");
-        state.prebuilt.shot =
-          (state.prebuilt.shot + (el.dataset.act === "shot-next" ? 1 : -1) + shots.length) %
-          shots.length;
-        shots[state.prebuilt.shot].classList.add("active");
-      })
+      el.addEventListener("click", () =>
+        switchShot(el.dataset.act === "shot-next" ? 1 : -1)
+      )
     );
+    const carousel = $(".carousel", root);
+    if (carousel) {
+      let dragX = null;
+      carousel.addEventListener("pointerdown", (e) => {
+        dragX = e.clientX;
+      });
+      carousel.addEventListener("pointerup", (e) => {
+        if (dragX == null) return;
+        const dx = e.clientX - dragX;
+        dragX = null;
+        if (Math.abs(dx) > 40) switchShot(dx < 0 ? 1 : -1);
+      });
+    }
   }
   if (step === "industry-mode") {
     $$("[data-mode]", root).forEach((el) =>
@@ -366,8 +423,8 @@ function bindStep() {
     );
   }
   if (step === "orb") bindPackageOrb();
-  if (step === "leadgen") bindToggleOrb("hq", HQ_GROUPS);
-  if (step === "engines") bindToggleOrb("engine", ENGINE_GROUPS);
+  if (step === "leadgen") bindToggleOrb("hq");
+  if (step === "engines") bindToggleOrb("engine");
   if (step === "review") {
     $$("[data-deflection]", root).forEach((el) =>
       el.addEventListener("click", () => {
@@ -423,7 +480,13 @@ function act(action) {
       doSubmit(() => go("done"));
       break;
     case "accept-disclaimer":
+      // Gate arrivals get the collapsed one-line disclaimer on the
+      // browse step (GUI plan item 10); deep links never set this.
+      state.prebuilt.viaGate = true;
       loadInventory();
+      break;
+    case "show-disclaimer":
+      openPopup(disclaimerPopupHTML());
       break;
     case "retry-inventory":
       loadInventory(true);
@@ -488,7 +551,47 @@ async function loadInventory(force = false) {
 
 // ------------------------------------------------------------ orbs
 
-function bindToggleOrb(key, groups) {
+// GUI plan item 3: a dot toggle updates the step in place. The dot's
+// pressed state, the center count, the counts line, the detail zone,
+// and the strength block are patched where they sit; the step is
+// never rebuilt, so the tapped dot keeps keyboard focus and the
+// answer stays under the 100ms bar (RES-0001 mechanics 4 and 6).
+function selectedForStep() {
+  if (state.step === "orb") return state.custom.components;
+  if (state.step === "leadgen") return state.hq.selected;
+  if (state.step === "engines") return state.engine.selected;
+  return [];
+}
+
+function updateOrbDom(freshId) {
+  const selected = selectedForStep();
+  $$(".odot", root).forEach((el) => {
+    const on = selected.includes(el.dataset.dot);
+    el.classList.toggle("on", on);
+    el.setAttribute("aria-pressed", String(on));
+  });
+  const title = orbCenterTitle(state);
+  if (title != null) {
+    const t = $(".orb-center-t", root);
+    if (t) t.textContent = title;
+  }
+  const zone = $(".orb-detail-zone", root);
+  if (zone) {
+    zone.innerHTML = orbDetailZoneHTML(state);
+    bindChipRemoves();
+  }
+  const counts = $(".counts-line", root);
+  if (counts) counts.innerHTML = orbCountsHTML(state);
+  const strength = $(".strength", root);
+  if (strength) strength.outerHTML = orbStrengthHTML(state);
+  if (state.step === "orb") {
+    const btn = $("[data-act='to-review']", root);
+    if (btn) btn.disabled = !state.custom.components.length;
+  }
+  refreshOrb(freshId);
+}
+
+function bindToggleOrb(key) {
   const bucket = state[key];
   $$(".odot", root).forEach((el) => {
     el.addEventListener("click", () => {
@@ -497,10 +600,20 @@ function bindToggleOrb(key, groups) {
       const i = bucket.selected.indexOf(id);
       if (i >= 0) bucket.selected.splice(i, 1);
       else bucket.selected.push(id);
-      render();
-      refreshOrb(id);
+      updateOrbDom(id);
     });
   });
+}
+
+function bindChipRemoves() {
+  $$("[data-remove]", root).forEach((el) =>
+    el.addEventListener("click", () => {
+      state.custom.components = state.custom.components.filter(
+        (c) => c !== el.dataset.remove
+      );
+      updateOrbDom();
+    })
+  );
 }
 
 // The package orb shares the toggle-orb view with the Lead Gen and
@@ -514,20 +627,11 @@ function bindPackageOrb() {
       const i = state.custom.components.indexOf(id);
       if (i >= 0) state.custom.components.splice(i, 1);
       else state.custom.components.push(id);
-      render();
-      refreshOrb(id);
+      updateOrbDom(id);
     });
   });
 
-  $$("[data-remove]", root).forEach((el) =>
-    el.addEventListener("click", () => {
-      state.custom.components = state.custom.components.filter(
-        (c) => c !== el.dataset.remove
-      );
-      render();
-      refreshOrb();
-    })
-  );
+  bindChipRemoves();
 }
 
 // ------------------------------------------------------------ swipe
@@ -557,20 +661,23 @@ function bindSwipe() {
 
 backPill.addEventListener("click", back);
 
-$("#status-pill").addEventListener("click", () =>
-  $("#status-btn").click()
-);
+// The Standard 5 cluster is the only status surface (GUI plan item
+// 1: the duplicate top-bar status pill is removed). Opening the popup
+// refetches when the cached copy is stale and shows when the status
+// was read (item 8, RES-0001 mechanic 9).
+const STATUS_STALE_MS = 60000;
 
 $("#status-btn").addEventListener("click", async () => {
-  if (!appStatus) {
+  if (!appStatus || Date.now() - appStatusFetchedAt > STATUS_STALE_MS) {
     try {
       appStatus = await api.getAppStatus();
+      appStatusFetchedAt = Date.now();
     } catch {
-      appStatus = null;
+      // Keep any cached copy; the popup shows its read time.
     }
     paintStatusDot();
   }
-  openPopup(statusPopupHTML(appStatus));
+  openPopup(statusPopupHTML(appStatus, appStatusFetchedAt));
 });
 
 $("#report-btn").addEventListener("click", () => {
@@ -604,16 +711,8 @@ $("#report-btn").addEventListener("click", () => {
 function paintStatusDot() {
   const cls =
     "dot-ind " + (appStatus && appStatus.state ? appStatus.state : "unknown");
-  for (const id of ["#status-dot", "#status-dot-2"]) {
-    const dot = $(id);
-    if (dot) dot.className = cls;
-  }
-  const label = $("#status-label");
-  if (label)
-    label.textContent =
-      appStatus && appStatus.state
-        ? appStatus.state.charAt(0).toUpperCase() + appStatus.state.slice(1)
-        : "App Status";
+  const dot = $("#status-dot-2");
+  if (dot) dot.className = cls;
 }
 
 // ------------------------------------------------------------ boot
@@ -624,9 +723,9 @@ async function boot() {
   setTimeout(
     () => {
       bootEl.classList.add("fade");
-      setTimeout(() => bootEl.remove(), 450);
+      setTimeout(() => bootEl.remove(), 300);
     },
-    reduced ? 50 : 900
+    reduced ? 50 : 250
   );
 
   // Deep link: ?view=prebuilt lands directly on the PreBuilt
@@ -658,6 +757,7 @@ async function boot() {
 
   try {
     appStatus = await api.getAppStatus();
+    appStatusFetchedAt = Date.now();
   } catch {
     appStatus = null;
   }

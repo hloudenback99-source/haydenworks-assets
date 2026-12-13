@@ -16,6 +16,7 @@ import {
   INTENTS,
   COMPONENTS,
   PRODUCTS,
+  PRODUCT_TAGS,
   HQ_GROUPS,
   HQ_PITCH_LEDE,
   HQ_PITCH_SUB,
@@ -25,7 +26,7 @@ import {
   TRUCKER_QUIZ_URL,
 } from "./data.mjs";
 import { componentById, customPackage } from "./payload.mjs";
-import { dotPositions } from "./orb.mjs";
+import { dotPositions, arcLabelPositions } from "./orb.mjs";
 
 export function esc(s) {
   return String(s == null ? "" : s)
@@ -98,21 +99,48 @@ function contactFields(state, { notes = false } = {}) {
   </div>`;
 }
 
-function orbField({ items, selected, centerTitle, centerSub, centerKicker }) {
+// Contiguous group arcs over a group's item list, for the on-ring
+// group labels (GUI plan item 2).
+export function groupArcs(groups) {
+  let start = 0;
+  return groups.map((g) => {
+    const arc = { label: g.countsLabel || g.label, start, count: g.items.length };
+    start += g.items.length;
+    return arc;
+  });
+}
+
+function orbField({ items, selected, centerTitle, centerSub, centerKicker, arcs, productTags }) {
   const warm = items.length ? selected.length / items.length : 0;
   const pts = dotPositions(items.length, warm);
   const dots = items
     .map((it, i) => {
       const on = selected.includes(it.id);
       const label = it.name || it.label;
+      const tag =
+        productTags && it.product
+          ? `<span class="odot-group">${esc(PRODUCT_TAGS[it.product] || "")}</span>`
+          : "";
       return `<button type="button" class="odot ${on ? "on" : ""}" data-dot="${esc(it.id)}"
         style="left:${(pts[i].x * 100).toFixed(2)}%;top:${(pts[i].y * 100).toFixed(2)}%"
         aria-pressed="${on}" aria-label="${esc(label)}">
         <span class="odot-code">${esc(it.short)}</span>
       </button>
-      <span class="odot-label" style="left:${(pts[i].x * 100).toFixed(2)}%;top:${(pts[i].y * 100).toFixed(2)}%">${esc(label)}</span>`;
+      <span class="odot-label" style="left:${(pts[i].x * 100).toFixed(2)}%;top:${(pts[i].y * 100).toFixed(2)}%">${esc(label)}${tag}</span>`;
     })
     .join("");
+  // Group identity on the ring itself, in text (item 2): one label at
+  // each contiguous group's arc midpoint. The package orb's products
+  // interleave around the ring, so it carries per-dot product tags
+  // (above) instead of arc labels.
+  const arcLabels = arcs
+    ? arcLabelPositions(arcs, items.length, warm)
+        .map(
+          (p, gi) =>
+            `<span class="orb-arc-label" data-arc-start="${arcs[gi].start}" data-arc-count="${arcs[gi].count}" style="left:${(p.x * 100).toFixed(2)}%;top:${(p.y * 100).toFixed(2)}%">${esc(p.label)}</span>`
+        )
+        .join("")
+    : "";
   return `
   <div class="orb-field">
     <canvas class="orb-canvas" aria-hidden="true"></canvas>
@@ -121,6 +149,7 @@ function orbField({ items, selected, centerTitle, centerSub, centerKicker }) {
       <span class="orb-center-t">${esc(centerTitle)}</span>
       <span class="orb-center-s">${esc(centerSub)}</span>
     </div>
+    ${arcLabels}
     ${dots}
   </div>`;
 }
@@ -167,6 +196,14 @@ function hqTierShort(n) {
 // group's countsLabel.
 function hqCountsLine() {
   return HQ_GROUPS.map(
+    (g) => `${g.countsLabel}: ${g.items.length} dot${g.items.length === 1 ? "" : "s"}`
+  ).join(" &middot; ");
+}
+
+// Counts line for the AI Engines step, in the Lead Gen format (GUI
+// plan item 2: this step previously rendered no counts line at all).
+function engineCountsLine() {
+  return ENGINE_GROUPS.map(
     (g) => `${g.countsLabel}: ${g.items.length} dot${g.items.length === 1 ? "" : "s"}`
   ).join(" &middot; ");
 }
@@ -262,6 +299,83 @@ function tapLineDetail(found, selected) {
   return detailCard(found.group.label, found.item, selected.includes(found.item.id));
 }
 
+function packageChipsHTML(selected) {
+  if (!selected.length) return "";
+  return `<div class="chips">${selected
+    .map((id) => {
+      const c = componentById(id);
+      return c
+        ? `<span class="chip">${esc(c.label)}<button type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(c.label)}">&times;</button></span>`
+        : "";
+    })
+    .join("")}</div>`;
+}
+
+// ------------------------------------------------------------ in-place orb updates
+// GUI plan item 3: a dot toggle updates the step's fragments in place
+// (app.mjs patches these zones) instead of rebuilding the whole step,
+// so the response stays light and the tapped dot keeps keyboard
+// focus. These helpers render exactly what the step renders.
+
+export function orbCenterTitle(state) {
+  if (state.step === "leadgen") {
+    const total = HQ_GROUPS.flatMap((g) => g.items).length;
+    return state.hq.selected.length + " / " + total;
+  }
+  if (state.step === "orb") {
+    return state.custom.components.length + " / " + COMPONENTS.length;
+  }
+  return null; // engines center title is static
+}
+
+export function orbCountsHTML(state) {
+  if (state.step === "leadgen") return hqCountsLine();
+  if (state.step === "engines") return engineCountsLine();
+  if (state.step === "orb") return packageCountsLine();
+  return "";
+}
+
+export function orbDetailZoneHTML(state) {
+  if (state.step === "orb") {
+    const selected = state.custom.components;
+    const found = state.custom.detailId ? componentById(state.custom.detailId) : null;
+    return (
+      componentDetail(found, found ? selected.includes(found.id) : false) +
+      packageChipsHTML(selected)
+    );
+  }
+  if (state.step === "leadgen") {
+    const found = state.hq.detailId ? findInGroups(HQ_GROUPS, state.hq.detailId) : null;
+    return tapLineDetail(found, state.hq.selected);
+  }
+  if (state.step === "engines") {
+    const found = state.engine.detailId ? findInGroups(ENGINE_GROUPS, state.engine.detailId) : null;
+    return tapLineDetail(found, state.engine.selected);
+  }
+  return "";
+}
+
+export function orbStrengthHTML(state) {
+  if (state.step === "orb") {
+    const n = state.custom.components.length;
+    return strengthBlock("Package Strength", n, COMPONENTS.length, packageTier(n));
+  }
+  if (state.step === "leadgen") {
+    const total = HQ_GROUPS.flatMap((g) => g.items).length;
+    const n = state.hq.selected.length;
+    return strengthBlock("OpportunityHQ Strength", n, total, "", {
+      meta: `${n} of ${total} dots · ${hqTierShort(n)}`,
+      ends: true,
+    });
+  }
+  if (state.step === "engines") {
+    const total = ENGINE_GROUPS.flatMap((g) => g.items).length;
+    const n = state.engine.selected.length;
+    return strengthBlock("Engine Power", n, total, engineTier(n));
+  }
+  return "";
+}
+
 // ------------------------------------------------------------ proof line
 // HWAF Step 1 (RES-0001 mechanics 9 and 12): freshness and uncertainty
 // rendered from the inventory row's own fields only, never hard-coded
@@ -332,6 +446,18 @@ function proofLineCompact(a) {
   return parts.length
     ? `<p class="asset-proof">${parts.join(" &middot; ")}</p>`
     : "";
+}
+
+// The browse step's disclaimer line (GUI plan item 10): a visitor
+// who accepted the disclaimer at the gate in this session gets a
+// one-line reference with the full text one tap away, instead of the
+// same paragraph a second time. Deep-link arrivals, who never passed
+// the gate, keep the full verbatim text.
+function browseDisclaimer(state) {
+  if (state.prebuilt && state.prebuilt.viaGate) {
+    return `<p class="s-sub disclaimer-ref">Revenue is not guaranteed. <button type="button" class="text-link" data-act="show-disclaimer">Read the full note</button></p>`;
+  }
+  return `<p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>`;
 }
 
 // The industry step's footer. When the scoped industry answer is
@@ -448,20 +574,20 @@ const STEPS = {
       swipe: true,
       html: `
       <section class="step float-step">
-        <p class="hw-statement reveal" style="--d:.1s">${esc(HW_DESCRIPTION)}</p>
-        <p class="hw-closer reveal" style="--d:.25s">${esc(HW_CLOSER)}</p>
-        <div class="video-frame reveal" style="--d:.4s">
+        <p class="hw-statement reveal" style="--d:0s">${esc(HW_DESCRIPTION)}</p>
+        <p class="hw-closer reveal" style="--d:.02s">${esc(HW_CLOSER)}</p>
+        <div class="video-frame reveal" style="--d:.04s">
           <iframe src="https://www.youtube.com/embed/${TESTIMONIAL_VIDEO_ID}"
             title="Client testimonial" loading="lazy"
             allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
             allowfullscreen></iframe>
         </div>
-        <p class="watch-link reveal" style="--d:.5s"><a href="https://www.youtube.com/watch?v=${TESTIMONIAL_VIDEO_ID}" target="_blank" rel="noopener">Watch on YouTube</a></p>
-        <h3 class="bd-h reveal" style="--d:.65s">Who we help</h3>
-        <ul class="bd-list reveal" style="--d:.75s">${who}</ul>
-        <h3 class="bd-h reveal" style="--d:.9s">How we do it</h3>
-        <ul class="bd-list reveal" style="--d:1s">${how}</ul>
-        <div class="btn-row reveal" style="--d:1.15s">
+        <p class="watch-link reveal" style="--d:.05s"><a href="https://www.youtube.com/watch?v=${TESTIMONIAL_VIDEO_ID}" target="_blank" rel="noopener">Watch on YouTube</a></p>
+        <h3 class="bd-h reveal" style="--d:.06s">Who we help</h3>
+        <ul class="bd-list reveal" style="--d:.07s">${who}</ul>
+        <h3 class="bd-h reveal" style="--d:.08s">How we do it</h3>
+        <ul class="bd-list reveal" style="--d:.09s">${how}</ul>
+        <div class="btn-row reveal" style="--d:.1s">
           <button type="button" class="btn-ghost" data-act="back">Go back</button>
           <button type="button" class="btn-primary" data-act="to-talk">Schedule a call</button>
         </div>
@@ -478,10 +604,12 @@ const STEPS = {
         <p class="s-sub">Tell us where to send the meeting details, then pick your time. The consultation is a working conversation about your situation and the build that fits it.</p>
         ${contactFields(state)}
         ${testimonialsLink()}
+        <p class="seq-label">Step 1: open the calendar and pick your time</p>
         <div class="btn-row">
           <button type="button" class="btn-ghost" data-act="back">Back</button>
           <button type="button" class="btn-primary" data-act="open-calendly">Open the calendar</button>
         </div>
+        <p class="seq-label">Step 2: once you have booked, confirm so your details are saved</p>
         <div class="btn-row">
           <button type="button" class="btn-ghost wide" data-act="booked">I've booked my time</button>
         </div>
@@ -537,7 +665,7 @@ const STEPS = {
         html: `
         <section class="step">
           <h2 class="s-title">Assets ready for turnover</h2>
-          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+          ${browseDisclaimer(state)}
           <p class="inv-loading" role="status"><span class="inv-spinner" aria-hidden="true"></span>Loading the cleared assets&hellip;</p>
         </section>`,
       };
@@ -550,7 +678,7 @@ const STEPS = {
         html: `
         <section class="step">
           <h2 class="s-title">Assets ready for turnover</h2>
-          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+          ${browseDisclaimer(state)}
           <p class="s-sub">The inventory could not be loaded. Check your connection and try again.</p>
           <div class="btn-row">
             <button type="button" class="btn-ghost" data-act="back">Back</button>
@@ -567,7 +695,7 @@ const STEPS = {
         <section class="step">
           <h2 class="s-title">Assets ready for turnover</h2>
           <p class="s-sub">No pre-built assets are cleared for display right now. A custom build is always an option.</p>
-          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+          ${browseDisclaimer(state)}
           <div class="btn-row">
             <button type="button" class="btn-ghost" data-act="back">Back</button>
             <button type="button" class="btn-primary" data-act="to-custom">Build your own package</button>
@@ -602,7 +730,7 @@ const STEPS = {
       <section class="step">
         <h2 class="s-title">Assets ready for turnover</h2>
         <p class="s-sub">Cleared for display and ready for turn-key operation.</p>
-        <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+        ${browseDisclaimer(state)}
         <div class="asset-grid">${cards}</div>
       </section>`,
     };
@@ -614,7 +742,8 @@ const STEPS = {
     // PMFI fallback: an empty Screenshots field on the PMFI row renders
     // the five verified captioned frames instead of an empty carousel;
     // screenshots on the row itself always take precedence.
-    const shots = assetShots(a)
+    const shotList = assetShots(a);
+    const shots = shotList
       .map((s, i) => shotFigure(s, i, "data-shot"))
       .join("");
     const highlights = (a.highlights || [])
@@ -626,12 +755,13 @@ const STEPS = {
       <section class="step">
         <div class="asset-id-block">
           <h2 class="s-title">${esc(a.name)}</h2>
-          <p class="asset-niche">${esc(a.niche || "")}${a.domain ? " &middot; " + esc(a.domain) : ""}</p>
+          <p class="asset-niche">${esc(a.niche || "")}${a.domain ? ` &middot; <span class="asset-domain">${esc(a.domain)}</span>` : ""}</p>
           <p class="asset-id-meta">${a.stage ? `Stage: ${esc(a.stage)} &middot; ` : ""}<span class="asset-price-inline">${money(a.ask_price)} <span>Advanced</span></span> &middot; ${money(a.standard_down_payment)} down</p>
         </div>
         <div class="carousel">${shots}
           <div class="carousel-nav">
             <button type="button" class="btn-ghost" data-act="shot-prev">Prev</button>
+            <span class="carousel-count" aria-live="polite">${shotList.length ? `${(state.prebuilt.shot || 0) + 1} of ${shotList.length}` : ""}</span>
             <button type="button" class="btn-ghost" data-act="shot-next">Next</button>
           </div>
         </div>
@@ -731,8 +861,10 @@ const STEPS = {
       <section class="step float-step">
         <h2 class="s-title">You are in the trucker lane</h2>
         <p class="s-sub">Trucking runs through our partner lane at Come Get Funded, with Regene. Leave your details and we will record your lead there, then choose your next step.</p>
+        <p class="seq-label">Step 1: your details</p>
         ${contactFields(state)}
         ${(state.fieldErrors || []).includes("email") || (state.fieldErrors || []).includes("phone") ? '<p class="ferr center">Add a valid email and phone so the partner lane can reach you.</p>' : ""}
+        <p class="seq-label">Step 2: choose your next step</p>
         <div class="choice-grid">
           ${
             TRUCKER_QUIZ_URL
@@ -763,18 +895,8 @@ const STEPS = {
       centerKicker: "Your Package",
       centerTitle: selected.length + " / " + items.length,
       centerSub: "Stage your build",
+      productTags: true,
     });
-    const found = state.custom.detailId ? componentById(state.custom.detailId) : null;
-    const chips = selected.length
-      ? `<div class="chips">${selected
-          .map((id) => {
-            const c = componentById(id);
-            return c
-              ? `<span class="chip">${esc(c.label)}<button type="button" data-remove="${esc(id)}" aria-label="Remove ${esc(c.label)}">&times;</button></span>`
-              : "";
-          })
-          .join("")}</div>`
-      : "";
     return {
       boxed: false,
       html: `
@@ -784,8 +906,7 @@ const STEPS = {
         <p class="q-sub">Tap a dot to toggle it on or off and read what it adds.</p>
         ${field}
         <p class="counts-line">${packageCountsLine()}</p>
-        ${componentDetail(found, found ? selected.includes(found.id) : false)}
-        ${chips}
+        <div class="orb-detail-zone">${orbDetailZoneHTML(state)}</div>
         ${strengthBlock("Package Strength", selected.length, items.length, packageTier(selected.length))}
         <button type="button" class="btn-primary" data-act="to-review" ${selected.length ? "" : "disabled"}>Review my package</button>
       </section>`,
@@ -801,8 +922,8 @@ const STEPS = {
       centerKicker: "Your HQ",
       centerTitle: selected.length + " / " + items.length,
       centerSub: "OpportunityHQ",
+      arcs: groupArcs(HQ_GROUPS),
     });
-    const found = state.hq.detailId ? findInGroups(HQ_GROUPS, state.hq.detailId) : null;
     const journey = HQ_JOURNEY.map(
       (j, i) => `<p class="journey-item"><span class="journey-num">${i + 1}</span><span>${esc(j)}</span></p>`
     ).join("");
@@ -817,7 +938,7 @@ const STEPS = {
         <p class="q-sub muted">${esc(HQ_PITCH_SUB)}</p>
         ${field}
         <p class="counts-line">${hqCountsLine()}</p>
-        ${tapLineDetail(found, selected)}
+        <div class="orb-detail-zone">${orbDetailZoneHTML(state)}</div>
         ${strengthBlock("OpportunityHQ Strength", selected.length, items.length, "", {
           meta: `${selected.length} of ${items.length} dots · ${hqTierShort(selected.length)}`,
           ends: true,
@@ -837,8 +958,8 @@ const STEPS = {
       selected,
       centerTitle: "Calibration & Coordination",
       centerSub: "The center of your engine",
+      arcs: groupArcs(ENGINE_GROUPS),
     });
-    const found = state.engine.detailId ? findInGroups(ENGINE_GROUPS, state.engine.detailId) : null;
     return {
       boxed: false,
       html: `
@@ -847,7 +968,8 @@ const STEPS = {
         <h2 class="q-title">Build Your Engine</h2>
         <p class="q-sub">${esc(ENGINE_PITCH)}</p>
         ${field}
-        ${tapLineDetail(found, selected)}
+        <p class="counts-line">${engineCountsLine()}</p>
+        <div class="orb-detail-zone">${orbDetailZoneHTML(state)}</div>
         ${strengthBlock("Engine Power", selected.length, items.length, engineTier(selected.length))}
         <button type="button" class="btn-primary" data-act="to-review">Review my engine</button>
       </section>`,
@@ -905,9 +1027,13 @@ const STEPS = {
         <p class="s-sub">This outline is the final confirmation of your build. Confirming it creates the initial version of your digital contract, which we review together on your consultation.</p>
         ${groupsHtml}
         ${paymentHtml}
-        <div class="deflections">
-          <button type="button" class="btn-ghost ${defl === "not_decision_maker" ? "on" : ""}" data-deflection="not_decision_maker">I'm not the decision maker</button>
-          <button type="button" class="btn-ghost ${defl === "dont_know" ? "on" : ""}" data-deflection="dont_know">I Don't Know</button>
+        <div class="review-group">
+          <h3>Your confirmation</h3>
+          <p class="review-note">If one of these fits, mark it before you confirm. Your outline still saves either way.</p>
+          <div class="deflections">
+            <button type="button" class="btn-ghost ${defl === "not_decision_maker" ? "on" : ""}" data-deflection="not_decision_maker">I'm not the decision maker</button>
+            <button type="button" class="btn-ghost ${defl === "dont_know" ? "on" : ""}" data-deflection="dont_know">I Don't Know</button>
+          </div>
         </div>
         ${contactFields(state, { notes: true })}
         ${testimonialsLink()}
@@ -976,20 +1102,26 @@ export function calendlyPopupHTML(url, title) {
   </div>`;
 }
 
-export function statusPopupHTML(status) {
-  if (!status) {
-    return `
-  <div class="popup-card" role="dialog" aria-modal="true" aria-label="App status">
-    <div class="popup-head"><h3>App Status</h3>
-      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
-    <div class="popup-body"><p>Status is unavailable right now.</p></div>
-  </div>`;
-  }
+export function statusPopupHTML(status, fetchedAt) {
   const fmt = (t) => {
     if (!t) return "";
     const d = new Date(t);
     return isNaN(d) ? "" : d.toLocaleString("en-US", { dateStyle: "medium", timeStyle: "short" });
   };
+  // Freshness of the read itself, not just of the record (GUI plan
+  // item 8, RES-0001 mechanic 9): when this copy of the status was
+  // fetched is shown alongside the record's own change times.
+  const readLine = fetchedAt
+    ? `<p class="status-read">Status read ${esc(fmt(fetchedAt))}</p>`
+    : "";
+  if (!status) {
+    return `
+  <div class="popup-card" role="dialog" aria-modal="true" aria-label="App status">
+    <div class="popup-head"><h3>App Status</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
+    <div class="popup-body"><p>Status is unavailable right now.</p>${readLine}</div>
+  </div>`;
+  }
   return `
   <div class="popup-card" role="dialog" aria-modal="true" aria-label="App status">
     <div class="popup-head"><h3>App Status</h3>
@@ -998,7 +1130,17 @@ export function statusPopupHTML(status) {
       <p class="status-headline"><span class="dot-ind ${esc(status.state || "operational")}"></span>${esc(status.headline || "")}</p>
       ${status.last_change_what ? `<p><strong>Last update:</strong> ${esc(status.last_change_what)}${status.last_change_at ? " &middot; " + esc(fmt(status.last_change_at)) : ""}</p>` : ""}
       ${status.next_change_what ? `<p><strong>Next update:</strong> ${esc(status.next_change_what)}${status.next_change_at ? " &middot; " + esc(fmt(status.next_change_at)) : ""}</p>` : ""}
+      ${readLine}
     </div>
+  </div>`;
+}
+
+export function disclaimerPopupHTML() {
+  return `
+  <div class="popup-card" role="dialog" aria-modal="true" aria-label="About these assets">
+    <div class="popup-head"><h3>About these assets</h3>
+      <button type="button" class="popup-close" data-close aria-label="Close">&times;</button></div>
+    <div class="popup-body"><p>${esc(PREBUILT_DISCLAIMER)}</p></div>
   </div>`;
 }
 

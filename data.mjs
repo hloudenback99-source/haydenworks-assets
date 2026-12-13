@@ -109,6 +109,17 @@ export const PRODUCTS = {
   custombuild: "Asset Foundry Custom Build",
 };
 
+// Short per-dot group tags for the package orb (GUI plan item 2): the
+// component ring interleaves products, so group identity rides on a
+// text tag under each dot's label instead of an arc label.
+export const PRODUCT_TAGS = {
+  gbrands: "GBrands",
+  opphq: "OpportunityHQ",
+  aiengine: "AI Engine",
+  helpdesk: "Help Desk",
+  custombuild: "Custom Build",
+};
+
 export const GBRANDS_PAGE_URL = "https://www.haydenworks.us/asset-foundry/gbrands";
 
 export const COMPONENTS = [
@@ -268,6 +279,7 @@ export const ENGINE_GROUPS = [
   {
     id: "legs",
     label: "Engine legs",
+    countsLabel: "Engine legs",
     sub: "Each leg owns a job inside your engine and works it continuously.",
     items: [
       { id: "leg-discovery", short: "DI", name: "Discovery", desc: "Watches your market and finds the opportunities worth working.", on: false },
@@ -280,6 +292,7 @@ export const ENGINE_GROUPS = [
   {
     id: "channels",
     label: "Connected channels & tools",
+    countsLabel: "Channels",
     sub: "The accounts and tools your engine can work through, connected at build time.",
     items: [
       { id: "ch-email", short: "EM", name: "Email", desc: "Your business email, connected so the engine can send and read in context.", on: false },

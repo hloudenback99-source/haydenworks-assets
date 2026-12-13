@@ -6,7 +6,10 @@
 // cache-first for shell files, so any shipped shell change MUST bump
 // this version or returning browsers keep serving the cached shell
 // indefinitely (the Step 2 Chrome drive proved v1 did exactly that).
-const CACHE = "asset-foundry-shell-v2";
+// RES-0001 GUI ship pass (Dec 12, 2026): bumped to v3 for the shell
+// changes in plan items 1, 2, 3, 5, 6, 8, 9, 10, 11 and HWAF Steps 3
+// and 4.
+const CACHE = "asset-foundry-shell-v3";
 const SHELL = [
   "./",
   "./index.html",

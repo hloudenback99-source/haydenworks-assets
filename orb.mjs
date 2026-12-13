@@ -28,6 +28,22 @@ export function dotPositions(count, warm) {
   return pts;
 }
 
+// Group arc label positions (GUI plan item 2): each contiguous group
+// of dots gets a text label at its arc midpoint, inside the ring, so
+// group membership reads on the orb itself and never rides on color
+// alone. groups: [{ label, start, count }] over the ring's item order.
+// The radius tracks the ring's warmth contraction, clamped so labels
+// stay clear of the center readout.
+export function arcLabelPositions(groups, count, warm) {
+  if (!count) return [];
+  const r = Math.max(0.225, orbRadius(warm) - 0.075);
+  return (groups || []).map((g) => {
+    const mid = g.start + (g.count - 1) / 2;
+    const a = (-90 + mid * (360 / count)) * (Math.PI / 180);
+    return { x: 0.5 + r * Math.cos(a), y: 0.5 + r * Math.sin(a), label: g.label };
+  });
+}
+
 // Deterministic pseudo-random generator so the grain/particle field is
 // identical on every load (seeded, per the SARA orb recipe).
 function mulberry32(seed) {
@@ -163,7 +179,7 @@ export function createOrb(canvas, getModel) {
       let px = p.x;
       let py = p.y;
       if (model.freshIndex === i && freshStart && !reduced) {
-        const t = Math.min(1, (now - freshStart) / 650);
+        const t = Math.min(1, (now - freshStart) / 300);
         const ease = 1 - Math.pow(1 - t, 3);
         px = c + (p.x - c) * (1.5 - 0.5 * ease);
         py = c + (p.y - c) * (1.5 - 0.5 * ease);
