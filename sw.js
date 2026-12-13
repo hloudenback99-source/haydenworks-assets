@@ -2,7 +2,11 @@
 // precaches the app shell only, network-first for navigations, and
 // never handles cross-origin API calls (status, inventory, submit,
 // reports always go to the network and are never cached).
-const CACHE = "asset-foundry-shell-v1";
+// HWAF Step 2 (Dec 12, 2026): bumped to v2. The fetch handler is
+// cache-first for shell files, so any shipped shell change MUST bump
+// this version or returning browsers keep serving the cached shell
+// indefinitely (the Step 2 Chrome drive proved v1 did exactly that).
+const CACHE = "asset-foundry-shell-v2";
 const SHELL = [
   "./",
   "./index.html",
