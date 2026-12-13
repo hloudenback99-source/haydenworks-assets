@@ -259,6 +259,78 @@ function tapLineDetail(found, selected) {
   return detailCard(found.group.label, found.item, selected.includes(found.item.id));
 }
 
+// ------------------------------------------------------------ proof line
+// HWAF Step 1 (RES-0001 mechanics 9 and 12): freshness and uncertainty
+// rendered from the inventory row's own fields only, never hard-coded
+// copy. A row may carry seasoning_start (date string), proof_figures
+// (array of {label, value, window_start, window_end, kind}) and
+// last_verified (date string). Rows without them render no proof at
+// all: graceful absence, no placeholders. Figures are labeled in text
+// ("Measured" / "Projection"), never by color alone.
+
+const MONTHS = [
+  "January", "February", "March", "April", "May", "June",
+  "July", "August", "September", "October", "November", "December",
+];
+
+// "2026-05-01" -> "May 1, 2026", parsed by hand so no timezone shift
+// can move the day.
+function fmtDateLong(iso) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(String(iso || ""));
+  if (!m) return String(iso || "");
+  return `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}, ${m[1]}`;
+}
+
+function proofFigures(a) {
+  return a && Array.isArray(a.proof_figures) ? a.proof_figures : [];
+}
+
+function hasProof(a) {
+  return !!(
+    a &&
+    (a.seasoning_start || a.last_verified || proofFigures(a).length)
+  );
+}
+
+function figureLine(f) {
+  const kind = f && f.kind === "projection" ? "Projection" : "Measured";
+  const win =
+    f && f.window_start && f.window_end
+      ? ` (${esc(f.window_start)} to ${esc(f.window_end)})`
+      : "";
+  return `${esc(f && f.label)}: ${esc(f && f.value)}${win} · ${kind}`;
+}
+
+// Detail view (work level): the full proof block.
+function proofBlock(a) {
+  if (!hasProof(a)) return "";
+  const figs = proofFigures(a);
+  return `
+        <div class="proof-block">
+          <h3 class="bd-h">Proof</h3>
+          ${a.stage ? `<p class="proof-line">Stage: ${esc(a.stage)}</p>` : ""}
+          ${a.seasoning_start ? `<p class="proof-line">Seasoning measured from ${esc(fmtDateLong(a.seasoning_start))}</p>` : ""}
+          ${figs.length ? `<ul class="proof-list">${figs.map((f) => `<li>${figureLine(f)}</li>`).join("")}</ul>` : ""}
+          ${a.last_verified ? `<p class="proof-line">Last verified ${esc(a.last_verified)}</p>` : ""}
+        </div>`;
+}
+
+// Browse card (glance level): stage + first measured figure + the
+// last-verified stamp, on one line.
+function proofLineCompact(a) {
+  if (!hasProof(a)) return "";
+  const figs = proofFigures(a);
+  const firstMeasured =
+    figs.find((f) => f && f.kind !== "projection") || figs[0] || null;
+  const parts = [];
+  if (a.stage) parts.push(esc(a.stage));
+  if (firstMeasured) parts.push(figureLine(firstMeasured));
+  if (a.last_verified) parts.push(`Last verified ${esc(a.last_verified)}`);
+  return parts.length
+    ? `<p class="asset-proof">${parts.join(" &middot; ")}</p>`
+    : "";
+}
+
 // The industry step's footer. When the scoped industry answer is
 // private money lending (Hayden, 2026-12-12), the step ends the
 // funnel: the GBrands notice shows and the button reads "Continue to
@@ -452,7 +524,39 @@ const STEPS = {
   },
 
   browse(state) {
-    const assets = state.prebuilt.assets || [];
+    const pb = state.prebuilt || {};
+    // While the inventory read is in flight the step shows a loading
+    // indicator only: no empty-state text, no asset cards (the false
+    // empty state defect, HWAF Step 1 / RES-0001 mechanic 9).
+    if (pb.loading || (!pb.loaded && !pb.loadError)) {
+      return {
+        boxed: true,
+        html: `
+        <section class="step">
+          <h2 class="s-title">Assets ready for turnover</h2>
+          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+          <p class="inv-loading" role="status"><span class="inv-spinner" aria-hidden="true"></span>Loading the cleared assets&hellip;</p>
+        </section>`,
+      };
+    }
+    // A failed read is its own state, with a retry; it never renders
+    // as the empty state.
+    if (pb.loadError) {
+      return {
+        boxed: true,
+        html: `
+        <section class="step">
+          <h2 class="s-title">Assets ready for turnover</h2>
+          <p class="s-sub">${esc(PREBUILT_DISCLAIMER)}</p>
+          <p class="s-sub">The inventory could not be loaded. Check your connection and try again.</p>
+          <div class="btn-row">
+            <button type="button" class="btn-ghost" data-act="back">Back</button>
+            <button type="button" class="btn-primary" data-act="retry-inventory">Retry</button>
+          </div>
+        </section>`,
+      };
+    }
+    const assets = pb.assets || [];
     if (!assets.length) {
       return {
         boxed: true,
@@ -489,6 +593,7 @@ const STEPS = {
         <p class="asset-down">${money(a.standard_down_payment)} down</p>
         ${carousel}
         <p class="asset-summary">${esc(a.summary || "")}</p>
+        ${proofLineCompact(a)}
         <button type="button" class="btn-primary" data-asset="${esc(a.id)}">View this asset</button>
       </article>`;
       })
@@ -533,6 +638,7 @@ const STEPS = {
         <p class="asset-terms">${esc(a.payment_terms || "")}</p>
         <p class="asset-summary">${esc(a.summary || "")}</p>
         ${highlights ? `<h3 class="bd-h">Highlights</h3><ul class="bd-list">${highlights}</ul>` : ""}
+        ${proofBlock(a)}
         ${a.live_site ? `<p class="watch-link"><a href="${esc(a.live_site)}" target="_blank" rel="noopener">Visit the live site</a></p>` : ""}
         <div class="btn-row">
           <button type="button" class="btn-ghost" data-act="back">Back</button>

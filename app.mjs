@@ -52,7 +52,7 @@ const state = {
   hq: { selected: defaultOrbState(HQ_GROUPS), detailId: null },
   engine: { selected: defaultOrbState(ENGINE_GROUPS), detailId: null },
   payment: { downPayment: null, deflection: null },
-  prebuilt: { assets: [], asset: null, loaded: false, shot: 0 },
+  prebuilt: { assets: [], asset: null, loaded: false, loading: false, loadError: false, shot: 0 },
   trucker: { exitChoice: null },
   fieldErrors: [],
   submitError: false,
@@ -440,6 +440,9 @@ function act(action) {
     case "accept-disclaimer":
       loadInventory();
       break;
+    case "retry-inventory":
+      loadInventory(true);
+      break;
     case "to-custom":
       state.path = "custom";
       go("industry-mode");
@@ -469,20 +472,33 @@ function act(action) {
   }
 }
 
-async function loadInventory() {
-  if (!state.prebuilt.loaded) {
-    try {
-      const res = await api.getInventory();
-      state.prebuilt.assets = (res && res.assets) || [];
-    } catch {
-      state.prebuilt.assets = [];
-    }
-    state.prebuilt.loaded = true;
+async function loadInventory(force = false) {
+  if (state.prebuilt.loaded && !force) {
+    // Deep links land on browse directly; re-render in place rather
+    // than pushing browse onto its own history.
+    if (state.step === "browse") render();
+    else go("browse");
+    return;
   }
-  // Deep links land on browse directly; re-render in place rather
-  // than pushing browse onto its own history.
+  // The browse step renders its loading state while the read is in
+  // flight (never the empty state), so land on browse first, then
+  // fetch. A failed read keeps loaded=false and sets loadError, so
+  // the step shows the failure state with a retry, and the retry
+  // re-runs this load (HWAF Step 1, RES-0001 mechanic 9).
+  state.prebuilt.loading = true;
+  state.prebuilt.loadError = false;
   if (state.step === "browse") render();
   else go("browse");
+  try {
+    const res = await api.getInventory();
+    state.prebuilt.assets = (res && res.assets) || [];
+    state.prebuilt.loaded = true;
+  } catch {
+    state.prebuilt.assets = [];
+    state.prebuilt.loadError = true;
+  }
+  state.prebuilt.loading = false;
+  if (state.step === "browse") render();
 }
 
 // ------------------------------------------------------------ orbs
