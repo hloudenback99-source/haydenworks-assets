@@ -317,23 +317,8 @@ function bindStep() {
         go("asset");
       })
     );
-    // The browse card carries its own carousel (same shots as the
-    // breakdown page); cycling is local to the card.
-    $$("[data-card-prev], [data-card-next]", root).forEach((el) =>
-      el.addEventListener("click", () => {
-        const card = el.closest(".asset-card");
-        if (!card) return;
-        const shots = $$("[data-card-shot]", card);
-        if (shots.length < 2) return;
-        const cur = shots.findIndex((s) => s.classList.contains("active"));
-        const from = cur >= 0 ? cur : 0;
-        shots[from].classList.remove("active");
-        const next =
-          (from + (el.hasAttribute("data-card-next") ? 1 : -1) + shots.length) %
-          shots.length;
-        shots[next].classList.add("active");
-      })
-    );
+    // HWAF Step 2: browse cards are glance level only and carry no
+    // carousel; the carousel lives on the detail view alone.
   }
   if (step === "asset") {
     $$("[data-act='shot-prev'], [data-act='shot-next']", root).forEach((el) =>

@@ -242,10 +242,13 @@ function assetShots(a) {
 }
 
 function shotFigure(s, i, attr) {
+  // HWAF Step 2 (RES-0001): a frame with no real screenshot is a
+  // surface caption, and it says so in text, in the frame and in its
+  // caption line. It is never presented as a screenshot.
   return `
       <figure class="shot ${i === 0 ? "active" : ""}" ${attr}="${i}">
-        ${s.url ? `<img src="${esc(s.url)}" alt="${esc(s.caption || "")}" loading="lazy" />` : `<div class="shot-frame">${esc(s.caption || "")}</div>`}
-        <figcaption>${esc(s.caption || "")}</figcaption>
+        ${s.url ? `<img src="${esc(s.url)}" alt="${esc(s.caption || "")}" loading="lazy" />` : `<div class="shot-frame"><span class="shot-kind">Surface caption</span>${esc(s.caption || "")}</div>`}
+        <figcaption>${s.url ? esc(s.caption || "") : `Surface caption: ${esc(s.caption || "")}`}</figcaption>
       </figure>`;
 }
 
@@ -574,24 +577,19 @@ const STEPS = {
     }
     const cards = assets
       .map((a) => {
-        // The PMFI card carries the same screenshot carousel as its
-        // breakdown page (Hayden, 2026-12-08).
-        const shots = assetShots(a);
-        const carousel = shots.length
-          ? `<div class="carousel">${shots.map((s, i) => shotFigure(s, i, "data-card-shot")).join("")}
-          <div class="carousel-nav">
-            <button type="button" class="btn-ghost" data-card-prev>Prev</button>
-            <button type="button" class="btn-ghost" data-card-next>Next</button>
-          </div>
-        </div>`
-          : "";
+        // HWAF Step 2 (RES-0001, two disclosure levels): the browse
+        // card is glance level only: name, niche, stage, price
+        // structure, one-line summary, and the compact proof line.
+        // Nothing deeper lives on the card; the carousel, highlights,
+        // terms, and full proof block are detail-view (work level)
+        // content. This supersedes the Dec 12, 2026 card carousel.
         return `
       <article class="asset-card">
         <h3>${esc(a.name)}</h3>
         <p class="asset-niche">${esc(a.niche || "")}</p>
+        ${a.stage ? `<p class="asset-stage">Stage: ${esc(a.stage)}</p>` : ""}
         <p class="asset-price">${money(a.ask_price)} <span>Advanced</span></p>
         <p class="asset-down">${money(a.standard_down_payment)} down</p>
-        ${carousel}
         <p class="asset-summary">${esc(a.summary || "")}</p>
         ${proofLineCompact(a)}
         <button type="button" class="btn-primary" data-asset="${esc(a.id)}">View this asset</button>
@@ -626,15 +624,17 @@ const STEPS = {
       boxed: true,
       html: `
       <section class="step">
-        <h2 class="s-title">${esc(a.name)}</h2>
-        <p class="asset-niche">${esc(a.niche || "")}${a.domain ? " &middot; " + esc(a.domain) : ""}</p>
+        <div class="asset-id-block">
+          <h2 class="s-title">${esc(a.name)}</h2>
+          <p class="asset-niche">${esc(a.niche || "")}${a.domain ? " &middot; " + esc(a.domain) : ""}</p>
+          <p class="asset-id-meta">${a.stage ? `Stage: ${esc(a.stage)} &middot; ` : ""}<span class="asset-price-inline">${money(a.ask_price)} <span>Advanced</span></span> &middot; ${money(a.standard_down_payment)} down</p>
+        </div>
         <div class="carousel">${shots}
           <div class="carousel-nav">
             <button type="button" class="btn-ghost" data-act="shot-prev">Prev</button>
             <button type="button" class="btn-ghost" data-act="shot-next">Next</button>
           </div>
         </div>
-        <p class="asset-price big">${money(a.ask_price)} <span>Advanced</span></p>
         <p class="asset-terms">${esc(a.payment_terms || "")}</p>
         <p class="asset-summary">${esc(a.summary || "")}</p>
         ${highlights ? `<h3 class="bd-h">Highlights</h3><ul class="bd-list">${highlights}</ul>` : ""}
