@@ -8,6 +8,7 @@ export const CALENDLY_ASSET_FOUNDRY =
   "https://calendly.com/haydenloudenback/haydenworks-asset-foundry";
 export const TESTIMONIALS_URL = "https://www.haydenworks.us/more/testimonials";
 export const TESTIMONIAL_VIDEO_ID = "ujzPZ4pOL70"; // Hayden's pick, 2026-12-11
+export const OPPHQ_VIDEO_ID = "a6lgaA4sVUQ"; // OppHQ walkthrough, hero on the welcome screen per Hayden's ruling 2026-12-18; video goes public Jan 6, 2027
 // The Dawn-held compilation (1tlllaBu_gw) is never embedded anywhere.
 
 // VERBATIM (Hayden, 2026-12-11)

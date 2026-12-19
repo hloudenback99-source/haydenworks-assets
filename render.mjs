@@ -6,6 +6,7 @@ import {
   CALENDLY_ASSET_FOUNDRY,
   TESTIMONIALS_URL,
   TESTIMONIAL_VIDEO_ID,
+  OPPHQ_VIDEO_ID,
   HW_DESCRIPTION,
   HW_CLOSER,
   WHO_WE_HELP,
@@ -489,6 +490,12 @@ const STEPS = {
       <section class="step float-step">
         <h1 class="forge-title">Preparing the Forge</h1>
         <p class="lede">Welcome to the Asset Foundry. A few quick questions, and we shape the right next step for your business.</p>
+        <div class="video-frame">
+          <iframe src="https://www.youtube.com/embed/${OPPHQ_VIDEO_ID}"
+            title="OpportunityHQ walkthrough" loading="lazy"
+            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+            allowfullscreen></iframe>
+        </div>
         <button type="button" class="btn-primary" data-act="next">Begin</button>
       </section>`,
     };
